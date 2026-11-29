@@ -3,3 +3,5 @@
 .enquiry-note{white-space:normal;min-width:240px;max-width:460px}.status{display:inline-block;background:#e5f1ee;color:#165d55;border-radius:99px;padding:4px 10px;font-size:13px;font-weight:bold}.job-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;min-width:210px}.job-actions button{font-size:13px;padding:9px 10px}.table-scroll{overflow-x:auto} @media(max-width:650px){.job-actions{min-width:150px;display:grid}.enquiry-note{min-width:200px}}
 
 @media(max-width:650px){.table-scroll table,.table-scroll tbody,.table-scroll tr,.table-scroll td{display:block;width:100%;white-space:normal}.table-scroll thead{display:none}.table-scroll tr{padding:14px 0;border-bottom:1px solid var(--border)}.table-scroll td{padding:5px 0;border:0;min-width:0;max-width:none}.table-scroll td:before{content:attr(data-label);display:block;color:#64748b;font-size:12px;font-weight:bold}.job-actions{display:flex;min-width:0}.table-scroll td:empty{display:none}}
+
+.public-form{background:#f3f6fa}.public-form main{margin:0 auto;max-width:640px;padding:20px}.booking-form{display:grid;gap:16px;margin-top:18px}.booking-form button{justify-self:start}

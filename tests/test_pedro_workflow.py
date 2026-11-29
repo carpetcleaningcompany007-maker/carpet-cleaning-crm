@@ -1,0 +1,52 @@
+import re, sqlite3, tempfile, unittest
+from contextlib import closing
+from datetime import datetime, timedelta
+from pathlib import Path
+from zoneinfo import ZoneInfo
+from werkzeug.security import generate_password_hash
+from werkzeug.middleware.dispatcher import DispatcherMiddleware
+from werkzeug.test import Client
+from werkzeug.wrappers import Response
+from pedro_workspace.app import create_app
+
+class WorkflowTest(unittest.TestCase):
+    def test_booking_form_and_messages(self):
+        with tempfile.TemporaryDirectory() as folder:
+            dbpath=str(Path(folder)/'p.db'); sent=[]
+            app=create_app({'TESTING':True,'SECRET_KEY':'key','ADMIN_PASSWORD_HASH':generate_password_hash('password'),'DATABASE':dbpath,'SESSION_COOKIE_SECURE':False,'MAIL_SENDER':lambda *args: sent.append(args)})
+            client=Client(DispatcherMiddleware(Response('parent'),{'/pedro':app}),Response)
+            login=client.get('/pedro/login'); csrf=re.search(rb'name="csrf" value="([^"]+)',login.data).group(1).decode()
+            client.post('/pedro/login',data={'username':'pedro','password':'password','csrf':csrf})
+            page=client.get('/pedro/customers'); csrf=re.search(rb'name="csrf" value="([^"]+)',page.data).group(1).decode()
+            client.post('/pedro/customers',data={'csrf':csrf,'name':'Test Customer','email':'test@example.test','phone':'07000000000'})
+            with closing(sqlite3.connect(dbpath)) as db:
+                db.execute("UPDATE business_settings SET business_email='pedro@example.test',copy_email='paul@example.test',review_url='https://example.test/review'");db.commit()
+            appointment=datetime.now(ZoneInfo('Europe/London'))+timedelta(days=2)
+            result=client.post('/pedro/customers/1/send-form',data={'csrf':csrf,'date':appointment.strftime('%Y-%m-%d'),'time':'10:30'})
+            self.assertEqual(result.status_code,302);self.assertEqual(len(sent),1)
+            link=re.search(r'https://carpet-cleaning-crm.onrender.com(/pedro/booking/[^\s]+)',sent[0][2]).group(1)
+            form=client.get(link);self.assertEqual(form.status_code,200)
+            customer_csrf=re.search(rb'name="csrf" value="([^"]+)',form.data).group(1).decode()
+            result=client.post(link,data={'csrf':customer_csrf,'name':'Test Customer','email':'test@example.test','phone':'07000000000','address':'1 Test Road','postcode':'OX1 1AA'})
+            self.assertEqual(result.status_code,200)
+            self.assertIn(b'Booked',client.get('/pedro/jobs').data)
+            client.post(link,data={'csrf':customer_csrf,'name':'Test Customer','email':'test@example.test','phone':'07000000000','address':'1 Test Road','postcode':'OX1 1AA'})
+            with closing(sqlite3.connect(dbpath)) as db:
+                self.assertEqual(db.execute('SELECT count(*) FROM message_queue').fetchone()[0],2)
+            app.extensions['pedro_process_messages']()
+            self.assertEqual(len(sent),2);self.assertIn('10:30',sent[1][2]); self.assertIn('furniture',sent[1][2])
+            app.extensions['pedro_process_messages']();self.assertEqual(len(sent),2)
+            with closing(sqlite3.connect(dbpath)) as db:
+                db.execute("UPDATE message_queue SET due_at=0 WHERE kind='review'");db.commit()
+            app.extensions['pedro_process_messages']();self.assertEqual(len(sent),3)
+            self.assertIn('https://example.test/review',sent[2][2])
+            self.assertTrue(all(m[4] for m in sent))
+            with closing(sqlite3.connect(dbpath)) as db:
+                self.assertEqual(db.execute("SELECT count(*) FROM message_queue WHERE status='sent'").fetchone()[0],2)
+                db.execute("UPDATE message_queue SET status='pending', due_at=0 WHERE kind='review'");db.commit()
+            self.assertEqual(client.post('/pedro/bookings/1/cancel-review',data={'csrf':csrf}).status_code,302)
+            app.extensions['pedro_process_messages']();self.assertEqual(len(sent),3)
+            with closing(sqlite3.connect(dbpath)) as db:
+                self.assertEqual(db.execute("SELECT status FROM message_queue WHERE kind='review'").fetchone()[0],'cancelled')
+
+if __name__=='__main__': unittest.main()
