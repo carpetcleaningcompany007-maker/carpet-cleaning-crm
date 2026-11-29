@@ -15,6 +15,18 @@ from .import_whatconverts import import_leads
 from .performance_reports import build_reports
 ROOT = Path(__file__).resolve().parent
 
+def whatconverts_details(raw):
+    """Extract useful form answers without changing the saved original export."""
+    try:
+        fields = dict(json.loads(raw))
+    except (TypeError, ValueError):
+        return []
+    labels = [('rooms', 'Rooms'), ('building type', 'Building type'),
+              ('furniture', 'Furniture'), ('seats', 'Seats'), ('stains', 'Stains'),
+              ('extras required', 'Extras'), ('Notes', 'Notes'),
+              ('Preferred Way To Receive Your Quote? *', 'Preferred contact')]
+    return [(label, fields[key]) for key, label in labels if fields.get(key)]
+
 def create_app(test_config=None):
     app = Flask(__name__)
     raw_password = os.environ.get('PEDRO_PASSWORD')
@@ -235,6 +247,11 @@ def create_app(test_config=None):
             rows=[dict(r) for r in db.execute("""SELECT c.*, EXISTS(SELECT 1 FROM whatconverts_leads w WHERE w.customer_id=c.id) AS has_whatconverts,
                 EXISTS(SELECT 1 FROM formspree_imports f WHERE f.customer_id=c.id) AS has_website FROM customers c
                 WHERE (c.name LIKE ? OR c.email LIKE ? OR c.phone LIKE ? OR c.notes LIKE ?) ORDER BY c.name COLLATE NOCASE""",tuple('%'+text_query+'%' for _ in range(4)))]
+            by_id={r['id']:r for r in rows}
+            for r in rows: r['whatconverts_summary']=[]
+            for lead in db.execute('SELECT customer_id,lead_date,lead_type,raw_json FROM whatconverts_leads ORDER BY lead_date DESC'):
+                if lead['customer_id'] in by_id:
+                    by_id[lead['customer_id']]['whatconverts_summary'].append({'date':lead['lead_date'], 'type':lead['lead_type'], 'details':whatconverts_details(lead['raw_json'])})
         if origin_search: rows=[r for r in rows if r['has_whatconverts']]
         if source=='whatconverts': rows=[r for r in rows if r['has_whatconverts']]
         elif source=='website': rows=[r for r in rows if r['has_website']]
@@ -279,6 +296,7 @@ def create_app(test_config=None):
                     if isinstance(content,dict): website_leads.append({'data':content,'flag':item['flag']})
                 except (TypeError,ValueError): pass
             imported_leads=[dict(r) for r in db.execute('SELECT lead_date,lead_type,marketing_source,campaign,keyword,quote_value,sales_value,review_flag,raw_json FROM whatconverts_leads WHERE customer_id=? ORDER BY lead_date DESC',(customer_id,))]
+            for lead in imported_leads: lead['details']=whatconverts_details(lead['raw_json'])
             bookings=[dict(r) for r in db.execute('SELECT id,appointment_date,appointment_time,submitted_at,form_email_status,address,postcode,what3words,access_info FROM booking_requests WHERE customer_id=? ORDER BY id DESC LIMIT 5',(customer_id,))]
             for booking in bookings:
                 booking['messages']=[dict(m) for m in db.execute('SELECT kind,status,error FROM message_queue WHERE booking_id=? ORDER BY id',(booking['id'],))]

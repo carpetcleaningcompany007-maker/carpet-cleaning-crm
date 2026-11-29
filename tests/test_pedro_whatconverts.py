@@ -26,11 +26,16 @@ class ImportTests(unittest.TestCase):
     def test_custom_form_name_and_phone_are_imported(self):
         with tempfile.TemporaryDirectory() as folder:
             path=os.path.join(folder,'crm.sqlite')
-            create_app({'TESTING':True,'SECRET_KEY':'test','ADMIN_PASSWORD_HASH':generate_password_hash('pw'),'DATABASE':path})
-            data=('[Leads],,,,\nLead ID,Lead Type,First Name *,Phone Number *,Date\n777,Web Form,Example,07123456789,2026-11-01\n').encode()
+            app=create_app({'TESTING':True,'SECRET_KEY':'test','ADMIN_PASSWORD_HASH':generate_password_hash('pw'),'DATABASE':path})
+            data=('[Leads],,,,,,\nLead ID,Lead Type,First Name *,Phone Number *,Date,rooms,stains\n777,Web Form,Example,07123456789,2026-11-01,Two bedrooms,Pet stains\n').encode()
             self.assertEqual(import_leads(path,data)['imported'],1)
             with closing(sqlite3.connect(path)) as db:
                 self.assertEqual(db.execute('select name,phone from customers').fetchone(),('Example','07123456789'))
+            client=app.test_client()
+            with client.session_transaction() as sess: sess['workspace']='pedro'
+            for url in ('/customers', '/customers/1'):
+                page=client.get(url).get_data(as_text=True)
+                self.assertIn('Two bedrooms',page); self.assertIn('Pet stains',page)
     def test_rejects_unrelated_file(self):
         with tempfile.TemporaryDirectory() as folder:
             with self.assertRaises(ValueError): import_leads(os.path.join(folder,'none.db'),b'name,email\nJane,a@example.com\n')
