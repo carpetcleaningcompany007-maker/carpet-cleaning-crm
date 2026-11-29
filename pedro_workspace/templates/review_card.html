@@ -3,10 +3,8 @@
 {% block content %}
 <div class="review-page">
   <div class="review-heading no-print"><div><h2>Your review card</h2><p>Show this screen to a customer so they can scan the code with their phone.</p></div><a class="review-settings" href="{{url_for('business_settings')}}#review-details">Review link settings →</a></div>
-  <article class="review-card">
-    <div class="review-card-top"><img src="{{url_for('static',filename='appolo-skyline-logo.png')}}" alt="{{business.business_name}} logo"><p>{{business.business_name}}</p><span>THANK YOU FOR CHOOSING US</span></div>
-    <div class="review-card-body"><span class="review-card-kicker">YOUR FEEDBACK MATTERS</span><h2>How did we do?</h2><p>Thank you for choosing {{business.business_name}}. Would you mind sharing your experience in a Google review?</p><p>Your feedback really helps our business, and we appreciate you taking the time.</p><div class="review-qr"><img src="{{url_for('review_card_qr')}}" width="270" height="270" alt="QR code to leave {{business.business_name}} a Google review"></div><strong class="review-scan">SCAN TO LEAVE A REVIEW</strong><p class="review-footer">Thank you for your support.</p></div>
-  </article>
+  {% include '_review_card_content.html' %}
+  <p class="review-full-action no-print"><a class="button" href="{{url_for('review_card_full_screen')}}">Open full-screen card</a></p>
   <p class="review-open no-print">On this phone? <a href="{{review_link}}" target="_blank" rel="noopener noreferrer">Open the Google review page →</a></p>
 </div>
 {% endblock %}

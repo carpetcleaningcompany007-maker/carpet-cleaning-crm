@@ -1,0 +1,4 @@
+  <article class="review-card">
+    <div class="review-card-top"><img src="{{url_for('static',filename='appolo-skyline-logo.png')}}" alt="{{business.business_name}} logo"><p>{{business.business_name}}</p><span>THANK YOU FOR CHOOSING US</span></div>
+    <div class="review-card-body"><span class="review-card-kicker">YOUR FEEDBACK MATTERS</span><h2>How did we do?</h2><div class="review-stars" aria-hidden="true">★★★★★</div><p>Thank you for choosing {{business.business_name}}. Would you mind sharing your experience in a Google review?</p><p>Your feedback really helps our business, and we appreciate you taking the time.</p><div class="review-qr"><img src="{{url_for('review_card_qr')}}" width="270" height="270" alt="QR code to leave {{business.business_name}} a Google review"></div><strong class="review-scan">SCAN TO LEAVE A REVIEW</strong><p class="review-footer">Thank you for your support.</p></div>
+  </article>

@@ -74,6 +74,10 @@ class DocumentsTest(unittest.TestCase):
             expected='https://search.google.com/local/writereview?placeid=ChIJgWvD9cPBdkgRebRavtxPFVs'
             page=client.get('/pedro/review-card')
             self.assertIn(expected.encode(),page.data)
+            self.assertIn(b'/pedro/review-card/full-screen',page.data)
+            self.assertIn('★★★★★'.encode(),page.data)
+            full=client.get('/pedro/review-card/full-screen')
+            self.assertEqual(full.status_code,200); self.assertIn(expected.encode(),full.data); self.assertIn('★★★★★'.encode(),full.data)
             with patch('qrcode.make',wraps=qrcode.make) as make:
                 qr=client.get('/pedro/review-card/qr.png')
                 self.assertEqual(qr.status_code,200);self.assertTrue(qr.data.startswith(b'\x89PNG'))

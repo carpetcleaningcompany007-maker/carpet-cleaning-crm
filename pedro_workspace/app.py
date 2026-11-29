@@ -128,6 +128,11 @@ def create_app(test_config=None):
     def review_card():
         return render_template('review_card.html',review_link=review_link())
 
+    @app.get('/review-card/full-screen')
+    @login_required
+    def review_card_full_screen():
+        return render_template('review_card_fullscreen.html',review_link=review_link())
+
     @app.get('/review-card/qr.png')
     @login_required
     def review_card_qr():
