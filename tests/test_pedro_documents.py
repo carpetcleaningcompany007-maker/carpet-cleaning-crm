@@ -60,6 +60,31 @@ class DocumentsTest(unittest.TestCase):
             with closing(sqlite3.connect(db_path)) as db:
                 self.assertEqual(db.execute('SELECT search_limit FROM prospect_preferences').fetchone()[0],8)
 
+    def test_review_card_uses_same_google_destination_for_link_and_qr(self):
+        from unittest.mock import patch
+        import qrcode
+        with tempfile.TemporaryDirectory() as folder:
+            db_path=Path(folder)/'pedro.db'
+            app=create_app({'TESTING':True,'SECRET_KEY':'test','ADMIN_PASSWORD_HASH':generate_password_hash('password'),'DATABASE':str(db_path),'SESSION_COOKIE_SECURE':False})
+            client=Client(DispatcherMiddleware(Response('parent'),{'/pedro':app}),Response)
+            self.assertEqual(client.get('/pedro/review-card').status_code,302)
+            self.assertEqual(client.get('/pedro/review-card/qr.png').status_code,302)
+            csrf=re.search(rb'name="csrf" value="([^"]+)',client.get('/pedro/login').data).group(1).decode()
+            client.post('/pedro/login',data={'username':'pedro','password':'password','csrf':csrf})
+            expected='https://search.google.com/local/writereview?placeid=ChIJgWvD9cPBdkgRebRavtxPFVs'
+            page=client.get('/pedro/review-card')
+            self.assertIn(expected.encode(),page.data)
+            with patch('qrcode.make',wraps=qrcode.make) as make:
+                qr=client.get('/pedro/review-card/qr.png')
+                self.assertEqual(qr.status_code,200);self.assertTrue(qr.data.startswith(b'\x89PNG'))
+                self.assertEqual(make.call_args.args[0],expected)
+            with closing(sqlite3.connect(db_path)) as db:
+                db.execute("UPDATE business_settings SET review_url='https://example.test/reviews'");db.commit()
+            self.assertIn(b'https://example.test/reviews',client.get('/pedro/review-card').data)
+            with patch('qrcode.make',wraps=qrcode.make) as make:
+                client.get('/pedro/review-card/qr.png')
+                self.assertEqual(make.call_args.args[0],'https://example.test/reviews')
+
     def test_quote_invoice_drafts_are_private_and_itemised(self):
         with tempfile.TemporaryDirectory() as folder:
             sent=[]

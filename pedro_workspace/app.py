@@ -8,7 +8,7 @@ from contextlib import closing, contextmanager
 from datetime import timedelta
 from functools import wraps
 from pathlib import Path
-from flask import Flask, abort, flash, redirect, render_template, request, session, url_for
+from flask import Flask, abort, flash, redirect, render_template, request, session, url_for, send_file
 from werkzeug.security import check_password_hash, generate_password_hash
 from .import_formspree import import_formspree
 ROOT = Path(__file__).resolve().parent
@@ -113,6 +113,28 @@ def create_app(test_config=None):
                 FROM customers c JOIN booking_requests b ON b.id=(SELECT id FROM booking_requests WHERE customer_id=c.id AND submitted_at IS NOT NULL ORDER BY id DESC LIMIT 1)
                 WHERE c.status IN ('Booked','Completed') AND b.appointment_date=? ORDER BY b.appointment_time,c.name COLLATE NOCASE''',(today.isoformat(),))]
         return render_template('home_crm.html',totals=totals,today_jobs=today_jobs,today=today)
+
+    def review_link():
+        from urllib.parse import urlparse
+        with connection() as db:
+            saved=db.execute('SELECT review_url FROM business_settings WHERE id=1').fetchone()['review_url'].strip()
+        if saved:
+            parsed=urlparse(saved)
+            if parsed.scheme in ('https','http') and parsed.netloc: return saved
+        return 'https://search.google.com/local/writereview?placeid=ChIJgWvD9cPBdkgRebRavtxPFVs'
+
+    @app.get('/review-card')
+    @login_required
+    def review_card():
+        return render_template('review_card.html',review_link=review_link())
+
+    @app.get('/review-card/qr.png')
+    @login_required
+    def review_card_qr():
+        import qrcode
+        img=qrcode.make(review_link(),box_size=10,border=4)
+        buffer=io.BytesIO();img.save(buffer,format='PNG');buffer.seek(0)
+        return send_file(buffer,mimetype='image/png',download_name='appolo-google-review.png')
     @app.route('/customers', methods=['GET','POST'])
     @login_required
     def customers():
