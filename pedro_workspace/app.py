@@ -41,6 +41,7 @@ def create_app(test_config=None):
         CREATE TABLE IF NOT EXISTS prospect_preferences (id INTEGER PRIMARY KEY CHECK(id=1), area TEXT NOT NULL DEFAULT 'Oxfordshire', frequency TEXT NOT NULL DEFAULT 'weekly', search_limit INTEGER NOT NULL DEFAULT 10, email_limit INTEGER NOT NULL DEFAULT 5, business_types TEXT NOT NULL DEFAULT 'Hotels, pubs, offices, care homes', search_reviews INTEGER NOT NULL DEFAULT 1, search_cqc INTEGER NOT NULL DEFAULT 1);
         INSERT OR IGNORE INTO prospect_preferences(id) VALUES(1);
         CREATE TABLE IF NOT EXISTS workspace_migrations (name TEXT PRIMARY KEY);
+        CREATE TABLE IF NOT EXISTS formspree_imports (source_key TEXT PRIMARY KEY, customer_id INTEGER, raw_json TEXT NOT NULL, flag TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS whatconverts_leads (lead_id TEXT PRIMARY KEY, customer_id INTEGER NOT NULL, lead_date TEXT NOT NULL DEFAULT '', lead_type TEXT NOT NULL DEFAULT '', marketing_source TEXT NOT NULL DEFAULT '', campaign TEXT NOT NULL DEFAULT '', keyword TEXT NOT NULL DEFAULT '', quote_value TEXT NOT NULL DEFAULT '', sales_value TEXT NOT NULL DEFAULT '', review_flag TEXT NOT NULL DEFAULT '', raw_json TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS booking_requests (id INTEGER PRIMARY KEY,customer_id INTEGER NOT NULL,token_hash TEXT NOT NULL UNIQUE,appointment_date TEXT NOT NULL,appointment_time TEXT NOT NULL,expires_at INTEGER NOT NULL,submitted_at INTEGER, address TEXT NOT NULL DEFAULT '',postcode TEXT NOT NULL DEFAULT '', form_email_status TEXT NOT NULL DEFAULT 'pending',created_at INTEGER NOT NULL);
         CREATE TABLE IF NOT EXISTS message_queue (id INTEGER PRIMARY KEY,booking_id INTEGER NOT NULL,kind TEXT NOT NULL, due_at INTEGER NOT NULL,status TEXT NOT NULL DEFAULT 'pending',error TEXT NOT NULL DEFAULT '', UNIQUE(booking_id,kind));''')
@@ -170,7 +171,20 @@ def create_app(test_config=None):
         else:
             groups=data['groups'][{'channels':'source','keywords':'keyword','pages':'landing'}[report]]
         rows=sorted(groups.items(),key=lambda item:(-item[1],item[0].lower()))
-        return render_template('performance_report.html',report=report,title=labels[report],labels=labels,period=period,origin=origin,data=data,rows=rows,barmax=max([1]+[v for _,v in rows]),paid_count=len(paid) if report=='ads' else 0)
+        chart_records=paid if report=='ads' else (data['calls'] if report in ('calls','handling') else records)
+        today=datetime.now(ZoneInfo('Europe/London')).date()
+        month_number=today.year*12+today.month-1
+        trend=[]
+        for offset in range(5,-1,-1):
+            year,month=divmod(month_number-offset,12)
+            key=f'{year:04d}-{month+1:02d}'
+            trend.append({'label':datetime(year,month+1,1).strftime('%b'), 'key':key,
+                          'count':sum(r['date'] is not None and r['date'].strftime('%Y-%m')==key for r in chart_records)})
+        trend_max=max([1]+[item['count'] for item in trend])
+        for i,item in enumerate(trend):
+            item['x']=60+i*112
+            item['y']=round(196-150*item['count']/trend_max,2)
+        return render_template('performance_report.html',report=report,title=labels[report],labels=labels,period=period,origin=origin,data=data,rows=rows,barmax=max([1]+[v for _,v in rows]),paid_count=len(paid) if report=='ads' else 0,trend=trend,trend_max=trend_max,trend_total=sum(item['count'] for item in trend))
 
     @app.get('/terms-privacy')
     @login_required
@@ -255,11 +269,17 @@ def create_app(test_config=None):
                 if not name: abort(400)
                 db.execute('UPDATE customers SET name=?,email=?,phone=?,notes=?,status=? WHERE id=?',(name,email,phone,request.form.get('notes','')[:8000],status,customer_id))
                 return redirect(url_for('customer_detail',customer_id=customer_id))
+            website_leads=[]
+            for item in db.execute('SELECT raw_json,flag FROM formspree_imports WHERE customer_id=?',(customer_id,)):
+                try:
+                    content=json.loads(item['raw_json'])
+                    if isinstance(content,dict): website_leads.append({'data':content,'flag':item['flag']})
+                except (TypeError,ValueError): pass
             imported_leads=[dict(r) for r in db.execute('SELECT lead_date,lead_type,marketing_source,campaign,keyword,quote_value,sales_value,review_flag,raw_json FROM whatconverts_leads WHERE customer_id=? ORDER BY lead_date DESC',(customer_id,))]
             bookings=[dict(r) for r in db.execute('SELECT id,appointment_date,appointment_time,submitted_at,form_email_status,address,postcode,what3words,access_info FROM booking_requests WHERE customer_id=? ORDER BY id DESC LIMIT 5',(customer_id,))]
             for booking in bookings:
                 booking['messages']=[dict(m) for m in db.execute('SELECT kind,status,error FROM message_queue WHERE booking_id=? ORDER BY id',(booking['id'],))]
-        return render_template('customer_detail.html',customer=dict(row),bookings=bookings,imported_leads=imported_leads)
+        return render_template('customer_detail.html',customer=dict(row),bookings=bookings,imported_leads=imported_leads,website_leads=website_leads)
     @app.post('/customers/<int:customer_id>/appointment')
     @login_required
     def save_appointment(customer_id):

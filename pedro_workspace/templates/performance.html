@@ -1,7 +1,7 @@
 {% extends 'base.html' %}
 {% block title %}Performance{% endblock %}
 {% block content %}
-<div class="performance-page">
+<div class="performance-page performance-summary">
   <div class="perf-intro"><div><p class="perf-kicker">APPOLO CLEANING SERVICES</p><h2>Your business performance</h2><p>A clear view of the enquiries and jobs in your workspace.</p></div><span class="perf-period">Last 6 months</span></div>
   {% include '_performance_navigation.html' %}
   <div class="perf-stats" aria-label="All-time workspace totals">
@@ -12,6 +12,7 @@
   </div>
   <section class="perf-card perf-trend">
     <div class="perf-card-head"><div><p class="perf-kicker">ENQUIRY ACTIVITY</p><h3>Enquiries over time</h3><p>Imported records by the month the enquiry was received</p></div><span class="perf-tag">Last 6 months</span></div>
+    <div class="report-trend-metrics"><div><i class="perf-dot perf-dot-blue"></i><strong>{{counts.website}}</strong><span>Website imports · all time</span></div><div><i class="perf-dot perf-dot-teal"></i><strong>{{counts.whatconverts}}</strong><span>WhatConverts imports · all time</span></div><div><i class="perf-dot perf-dot-lilac"></i><strong>{{counts.booked}}</strong><span>Currently booked</span></div><div><i class="perf-dot perf-dot-gold"></i><strong>—</strong><span>Ad spend · not connected</span></div></div>
     <div class="perf-legend"><span><i class="perf-dot perf-dot-blue"></i>Website / Formspree</span><span><i class="perf-dot perf-dot-teal"></i>Transferred from WhatConverts</span></div>
     <div class="perf-chart-scroll"><svg class="perf-chart" viewBox="0 0 680 240" role="img" aria-labelledby="trendTitle trendDesc"><title id="trendTitle">Imported enquiries over the last six months</title><desc id="trendDesc">Monthly counts by import origin. Exact counts are listed below the chart.</desc>
       <line x1="60" y1="40" x2="620" y2="40" class="perf-gridline"/><line x1="60" y1="80" x2="620" y2="80" class="perf-gridline"/><line x1="60" y1="120" x2="620" y2="120" class="perf-gridline"/><line x1="60" y1="160" x2="620" y2="160" class="perf-gridline"/><line x1="60" y1="200" x2="620" y2="200" class="perf-gridline"/>

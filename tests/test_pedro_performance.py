@@ -14,7 +14,7 @@ class PerformanceChartTests(ImportTests):
             app=create_app({'TESTING':True,'SECRET_KEY':'test','ADMIN_PASSWORD_HASH':generate_password_hash('pw'),'DATABASE':path})
             now=datetime.now(ZoneInfo('Europe/London')).strftime('%Y-%m')
             with closing(sqlite3.connect(path)) as db, db:
-                db.execute('CREATE TABLE formspree_imports (source_key TEXT PRIMARY KEY, customer_id INTEGER, raw_json TEXT NOT NULL, flag TEXT NOT NULL)')
+                db.execute('CREATE TABLE IF NOT EXISTS formspree_imports (source_key TEXT PRIMARY KEY, customer_id INTEGER, raw_json TEXT NOT NULL, flag TEXT NOT NULL)')
                 db.execute('INSERT INTO formspree_imports VALUES(?,?,?,?)',('1',1,json.dumps({'_date':now+'-02T09:00:00'}),''))
                 db.execute('INSERT INTO formspree_imports VALUES(?,?,?,?)',('2',1,json.dumps({'_date':''}),''))
                 db.execute('INSERT INTO whatconverts_leads (lead_id,customer_id,lead_date,raw_json) VALUES(?,?,?,?)',('x',1,now+'-03T10:00:00+00:00','[]'))

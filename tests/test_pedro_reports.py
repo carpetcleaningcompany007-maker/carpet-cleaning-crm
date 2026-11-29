@@ -11,7 +11,7 @@ class ReportViewsTests(unittest.TestCase):
    path=os.path.join(folder,'test.db'); app=create_app({'TESTING':True,'SECRET_KEY':'test','ADMIN_PASSWORD_HASH':generate_password_hash('x'),'DATABASE':path})
    with closing(sqlite3.connect(path)) as db, db:
     db.row_factory=sqlite3.Row
-    db.execute('CREATE TABLE formspree_imports (source_key TEXT PRIMARY KEY,customer_id INTEGER,raw_json TEXT,flag TEXT)')
+    db.execute('CREATE TABLE IF NOT EXISTS formspree_imports (source_key TEXT PRIMARY KEY,customer_id INTEGER,raw_json TEXT,flag TEXT)')
     db.execute('INSERT INTO formspree_imports VALUES(?,?,?,?)',('one',1,json.dumps({'_date':'2026-11-20'}),''))
     raw=json.dumps([['Medium','cpc'],['Landing Page','/oxford'],['Answer Status','Answered']])
     db.execute('INSERT INTO whatconverts_leads (lead_id,customer_id,lead_date,lead_type,marketing_source,campaign,keyword,quote_value,sales_value,raw_json) VALUES(?,?,?,?,?,?,?,?,?,?)',('123',1,'2026-11-21','Call','google','Oxford','carpet cleaning','100','50',raw))
