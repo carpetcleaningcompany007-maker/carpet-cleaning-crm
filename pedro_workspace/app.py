@@ -34,15 +34,20 @@ def create_app(test_config=None):
     with closing(sqlite3.connect(db_path)) as db:
         db.executescript('''CREATE TABLE IF NOT EXISTS customers (id INTEGER PRIMARY KEY,name TEXT NOT NULL,email TEXT NOT NULL DEFAULT '',phone TEXT NOT NULL DEFAULT '',notes TEXT NOT NULL DEFAULT '',status TEXT NOT NULL DEFAULT 'Enquiry');
         CREATE TABLE IF NOT EXISTS login_attempts (address TEXT PRIMARY KEY,failures INTEGER NOT NULL,since REAL NOT NULL);
-        CREATE TABLE IF NOT EXISTS business_settings (id INTEGER PRIMARY KEY CHECK(id=1),business_name TEXT NOT NULL DEFAULT 'Appolo Cleaning Services',owner_name TEXT NOT NULL DEFAULT 'Pedro',phone TEXT NOT NULL DEFAULT '',business_email TEXT NOT NULL DEFAULT '',copy_email TEXT NOT NULL DEFAULT '',website TEXT NOT NULL DEFAULT '',review_url TEXT NOT NULL DEFAULT '');
+        CREATE TABLE IF NOT EXISTS business_settings (id INTEGER PRIMARY KEY CHECK(id=1),business_name TEXT NOT NULL DEFAULT 'Appolo Cleaning Services',owner_name TEXT NOT NULL DEFAULT 'Felix',phone TEXT NOT NULL DEFAULT '',business_email TEXT NOT NULL DEFAULT '',copy_email TEXT NOT NULL DEFAULT '',website TEXT NOT NULL DEFAULT '',review_url TEXT NOT NULL DEFAULT '');
         INSERT OR IGNORE INTO business_settings(id) VALUES(1);
         CREATE TABLE IF NOT EXISTS prospect_preferences (id INTEGER PRIMARY KEY CHECK(id=1), area TEXT NOT NULL DEFAULT 'Oxfordshire', frequency TEXT NOT NULL DEFAULT 'weekly', search_limit INTEGER NOT NULL DEFAULT 10, email_limit INTEGER NOT NULL DEFAULT 5, business_types TEXT NOT NULL DEFAULT 'Hotels, pubs, offices, care homes', search_reviews INTEGER NOT NULL DEFAULT 1, search_cqc INTEGER NOT NULL DEFAULT 1);
         INSERT OR IGNORE INTO prospect_preferences(id) VALUES(1);
+        CREATE TABLE IF NOT EXISTS workspace_migrations (name TEXT PRIMARY KEY);
         CREATE TABLE IF NOT EXISTS booking_requests (id INTEGER PRIMARY KEY,customer_id INTEGER NOT NULL,token_hash TEXT NOT NULL UNIQUE,appointment_date TEXT NOT NULL,appointment_time TEXT NOT NULL,expires_at INTEGER NOT NULL,submitted_at INTEGER, address TEXT NOT NULL DEFAULT '',postcode TEXT NOT NULL DEFAULT '', form_email_status TEXT NOT NULL DEFAULT 'pending',created_at INTEGER NOT NULL);
         CREATE TABLE IF NOT EXISTS message_queue (id INTEGER PRIMARY KEY,booking_id INTEGER NOT NULL,kind TEXT NOT NULL, due_at INTEGER NOT NULL,status TEXT NOT NULL DEFAULT 'pending',error TEXT NOT NULL DEFAULT '', UNIQUE(booking_id,kind));''')
         cols = {r[1] for r in db.execute('PRAGMA table_info(customers)')}
         if 'status' not in cols: db.execute("ALTER TABLE customers ADD COLUMN status TEXT NOT NULL DEFAULT 'Enquiry'")
         business_cols = {r[1] for r in db.execute('PRAGMA table_info(business_settings)')}
+        if not db.execute("SELECT 1 FROM workspace_migrations WHERE name='felix_owner_and_sectors'").fetchone():
+            db.execute("UPDATE business_settings SET owner_name='Felix' WHERE lower(trim(owner_name))='pedro'")
+            db.execute("UPDATE prospect_preferences SET business_types=? WHERE business_types=?", ('Hotels, pubs, restaurants, cafés, offices, care homes, dental practices, medical centres, nurseries, schools, clubs, gyms, shops, factories and communal buildings','Hotels, pubs, offices, care homes'))
+            db.execute("INSERT INTO workspace_migrations(name) VALUES('felix_owner_and_sectors')")
         for field in ('address','bank_account_name','bank_sort_code','bank_account_number'):
             if field not in business_cols: db.execute(f"ALTER TABLE business_settings ADD COLUMN {field} TEXT NOT NULL DEFAULT ''")
         booking_cols = {r[1] for r in db.execute('PRAGMA table_info(booking_requests)')}
@@ -222,7 +227,7 @@ def create_app(test_config=None):
         sender=os.environ.get('SMTP_FROM') or os.environ.get('SMTP_USER','')
         user=os.environ.get('SMTP_USER',''); password=os.environ.get('SMTP_PASSWORD','').replace(' ','')
         if not sender or not user or not password or not business['business_email']:
-            raise ValueError('Set Pedro’s email and configure the existing email service before sending.')
+            raise ValueError('Set Felix’s email and configure the existing email service before sending.')
         mail=EmailMessage(); mail['Subject']=subject
         mail['From']=formataddr((business['business_name'],sender)); mail['Reply-To']=business['business_email']; mail['To']=recipient
         recipients=[recipient]
@@ -296,7 +301,7 @@ def create_app(test_config=None):
             b=dict(db.execute('SELECT * FROM business_settings WHERE id=1').fetchone())
             if not c: abort(404)
             if not c['email'] or not b['business_email'] or not b['copy_email'] or not b['review_url']:
-                flash('Before sending, add the customer email, Pedro’s email, Paul’s copy email and Pedro’s Google review link.'); return redirect(url_for('customer_detail',customer_id=customer_id))
+                flash('Before sending, add the customer email, Felix’s email, Paul’s copy email and the Google review link.'); return redirect(url_for('customer_detail',customer_id=customer_id))
             token=secrets.token_urlsafe(32); digest=hashlib.sha256(token.encode()).hexdigest(); now=int(time.time())
             # Invalidate older unused links, while keeping booked records intact.
             db.execute('UPDATE booking_requests SET expires_at=? WHERE customer_id=? AND submitted_at IS NULL',(now-1,customer_id))

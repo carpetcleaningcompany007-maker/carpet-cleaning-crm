@@ -1,19 +1,27 @@
 {% extends 'base.html' %}
-{% block title %}High-probability leads{% endblock %}
+{% block title %}Find new customers{% endblock %}
 {% block content %}
-<section class="panel prospect-panel">
-  <span class="eyebrow">THE CARPET CLEANING COMPANY</span>
-  <h2>Your search preferences</h2>
-  <p>Choose the places and types of business you would like us to look for. Your choices are saved in Pedro’s separate workspace.</p>
-  <p class="prospect-status"><strong>Not connected yet:</strong> saving these preferences does not start searches, schedule them or send emails. The connection is still being built.</p>
+<section class="leads-hero">
+  <div class="leads-hero-copy"><span class="leads-kicker">{{business.business_name}} · BUSINESS GROWTH</span><h2>Find the right businesses<br>for your next job.</h2><p>Build a list of local businesses that could benefit from your cleaning services.</p><a href="#search-settings" class="leads-hero-link">Set your search preferences <span aria-hidden="true">→</span></a></div>
+  <div class="leads-hero-mark" aria-hidden="true"><span>01</span><strong>Local<br>opportunities.</strong><small>Built around your business</small></div>
+</section>
+<section class="lead-groups" aria-label="Lead categories">
+  <article class="lead-type"><span class="lead-number">01 / DISCOVER</span><h2>Business prospects</h2><p>Explore local hotels, offices, care homes and more within your chosen areas.</p><span class="lead-availability">Search not connected yet</span></article>
+  <article class="lead-type lead-type-highlight"><span class="lead-number">02 / PRIORITISE</span><h2>High-probability leads</h2><p>Keep promising opportunities in a separate list so they are easy to find.</p><span class="lead-availability">Search not connected yet</span></article>
+</section>
+<section class="lead-config panel" id="search-settings">
+  <div class="lead-config-heading"><div><span class="lead-number">YOUR SEARCH</span><h2>Make it work for you.</h2><p>Choose where to look, which businesses interest you and how often to search.</p></div></div>
+  <div class="prospect-status"><strong>Setting up your search</strong><p>Your choices can be saved now. Searching and email delivery are not connected yet.</p></div>
   {% with messages = get_flashed_messages() %}{% for message in messages %}<p class="note">{{message}}</p>{% endfor %}{% endwith %}
   <form method="post" class="prospect-form">
     <input type="hidden" name="csrf" value="{{csrf_token}}">
-    <label>Town, area or counties<input name="area" value="{{preferences.area}}" required maxlength="200" placeholder="Oxford, Oxfordshire and surrounding areas"></label>
-    <label>Business types<textarea name="business_types" rows="3" maxlength="400" required placeholder="Hotels, pubs, care homes, offices">{{preferences.business_types}}</textarea></label>
-    <label>How often<select name="frequency">{% for value,label in [('daily','Every day'),('weekdays','Every weekday'),('weekly','Once a week'),('monthly','Once a month')] %}<option value="{{value}}" {% if preferences.frequency == value %}selected{% endif %}>{{label}}</option>{% endfor %}</select></label>
-    <label>Maximum searches per run<input type="number" name="search_limit" min="1" max="100" required value="{{preferences.search_limit}}"></label>
-    <label>Maximum introductory emails per run<input type="number" name="email_limit" min="0" max="100" required value="{{preferences.email_limit}}"><small>Set this to 0 if you don’t want emails sent.</small></label>
+    <label>Where should we look?<input name="area" value="{{preferences.area}}" required maxlength="200" placeholder="Oxford, Banbury and surrounding areas"><small>Enter a town, county or a few areas.</small></label>
+    <label>Which businesses?<textarea name="business_types" rows="4" maxlength="400" required placeholder="Hotels, pubs, care homes, offices">{{preferences.business_types}}</textarea><small>Add or remove any types to suit your work.</small></label>
+    <div class="lead-setting-grid">
+      <label>How often?<select name="frequency">{% for value,label in [('daily','Every day'),('weekdays','Every weekday'),('weekly','Once a week'),('monthly','Once a month')] %}<option value="{{value}}" {% if preferences.frequency == value %}selected{% endif %}>{{label}}</option>{% endfor %}</select></label>
+      <label>Businesses to find per search<input type="number" name="search_limit" min="1" max="100" required value="{{preferences.search_limit}}"><small>For example, 10 means up to 10 potential businesses each time.</small></label>
+      <label>Emails to send per search<input type="number" name="email_limit" min="0" max="100" required value="{{preferences.email_limit}}"><small>For example, 5 means up to 5 introductory emails in total each time. Enter 0 for none.</small></label>
+    </div>
     <button>Save search preferences</button>
   </form>
 </section>

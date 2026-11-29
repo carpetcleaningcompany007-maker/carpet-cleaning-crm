@@ -173,7 +173,7 @@ def register_documents(app, connection, login_required, send_message, email_html
             test_only=action=='test' and item['reference']=='SAMPLE ONLY — NO PAYMENT DUE'
             if action=='test' and not test_only: abort(400)
             if not item['email'] or (not test_only and (not business['business_email'] or not business['copy_email'])):
-                flash('Add the customer email, Pedro’s email and Paul’s copy email before sending.')
+                flash('Add the customer email, Felix’s email and Paul’s copy email before sending.')
                 return render_template('document_email.html',kind=kind,label=label,document=item,subject=subject,body=body,email=rendered,mode='preview')
             if test_only and not business['business_email']:
                 business['business_email']=os.environ.get('SMTP_FROM') or os.environ.get('SMTP_USER','')

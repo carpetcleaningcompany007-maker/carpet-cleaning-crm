@@ -47,14 +47,15 @@ class DocumentsTest(unittest.TestCase):
             csrf=re.search(rb'name="csrf" value="([^"]+)',client.get('/pedro/login').data).group(1).decode()
             client.post('/pedro/login',data={'username':'pedro','password':'password','csrf':csrf})
             page=client.get('/pedro/prospect-search');csrf=re.search(rb'name="csrf" value="([^"]+)',page.data).group(1).decode()
-            self.assertNotIn(b'CQC',page.data);self.assertNotIn(b'reviews',page.data)
+            self.assertNotIn(b'CQC',page.data);self.assertNotIn(b'reviews',page.data);self.assertIn(b'High-probability leads',page.data);self.assertIn(b'Business prospects',page.data)
             form={'csrf':csrf,'area':'Oxford, Banbury','business_types':'Hotels, care homes','frequency':'weekdays','search_limit':'8','email_limit':'3'}
             self.assertEqual(client.post('/pedro/prospect-search',data=form).status_code,302)
             with closing(sqlite3.connect(db_path)) as db:
                 row=db.execute('SELECT area,frequency,search_limit,email_limit,search_reviews,search_cqc FROM prospect_preferences').fetchone()
+                self.assertEqual(db.execute('SELECT owner_name FROM business_settings').fetchone()[0],'Felix')
             self.assertEqual(row,('Oxford, Banbury','weekdays',8,3,1,1))
             page=client.get('/pedro/prospect-search')
-            self.assertIn(b'not start searches',page.data)
+            self.assertIn(b'Searching and email delivery are not connected yet',page.data)
             client.post('/pedro/prospect-search',data=dict(form,search_limit='-1'))
             with closing(sqlite3.connect(db_path)) as db:
                 self.assertEqual(db.execute('SELECT search_limit FROM prospect_preferences').fetchone()[0],8)
