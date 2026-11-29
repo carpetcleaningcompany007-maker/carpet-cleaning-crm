@@ -34,3 +34,5 @@
 .invoice-payment { margin-top: 1.5rem; }
 
 @media(max-width:650px){header{align-items:flex-start;gap:10px} header h1{font-size:clamp(22px,6vw,28px);line-height:1.15;overflow-wrap:anywhere} header .button{flex-shrink:0} .aside-bottom{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:8px}.aside-bottom span,.aside-bottom p{display:none}.aside-bottom button{padding:8px 12px;font-size:13px}.brand span{display:block;margin:4px 0 0}.setup-list a{display:inline-block;padding:4px 0}}
+
+.prospect-panel{max-width:800px}.prospect-status{background:#fff6da;border-left:4px solid #c89b36;border-radius:5px;padding:14px;color:#57471f}.prospect-form{display:grid;gap:18px;margin-top:22px}.prospect-form input:not([type=checkbox]),.prospect-form select,.prospect-form textarea{width:100%}.prospect-form small{font-size:12px}.prospect-form .prospect-check{display:flex;align-items:flex-start;gap:10px;color:#25364a}.prospect-form .prospect-check input{margin:5px 0 0}.prospect-form button{justify-self:start}@media(max-width:650px){.prospect-form button{width:100%}}

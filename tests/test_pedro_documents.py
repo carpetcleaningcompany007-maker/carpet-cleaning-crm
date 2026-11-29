@@ -38,6 +38,27 @@ class DocumentsTest(unittest.TestCase):
                 else:
                     self.assertNotIn(b'How to pay',page.data);self.assertNotIn(b'12345678',page.data)
 
+    def test_prospect_preferences_save_without_running_or_exposing_methods(self):
+        with tempfile.TemporaryDirectory() as folder:
+            db_path=Path(folder)/'pedro.db'
+            app=create_app({'TESTING':True,'SECRET_KEY':'test','ADMIN_PASSWORD_HASH':generate_password_hash('password'),'DATABASE':str(db_path),'SESSION_COOKIE_SECURE':False})
+            client=Client(DispatcherMiddleware(Response('parent'),{'/pedro':app}),Response)
+            self.assertEqual(client.get('/pedro/prospect-search').status_code,302)
+            csrf=re.search(rb'name="csrf" value="([^"]+)',client.get('/pedro/login').data).group(1).decode()
+            client.post('/pedro/login',data={'username':'pedro','password':'password','csrf':csrf})
+            page=client.get('/pedro/prospect-search');csrf=re.search(rb'name="csrf" value="([^"]+)',page.data).group(1).decode()
+            self.assertNotIn(b'CQC',page.data);self.assertNotIn(b'reviews',page.data)
+            form={'csrf':csrf,'area':'Oxford, Banbury','business_types':'Hotels, care homes','frequency':'weekdays','search_limit':'8','email_limit':'3'}
+            self.assertEqual(client.post('/pedro/prospect-search',data=form).status_code,302)
+            with closing(sqlite3.connect(db_path)) as db:
+                row=db.execute('SELECT area,frequency,search_limit,email_limit,search_reviews,search_cqc FROM prospect_preferences').fetchone()
+            self.assertEqual(row,('Oxford, Banbury','weekdays',8,3,1,1))
+            page=client.get('/pedro/prospect-search')
+            self.assertIn(b'not start searches',page.data)
+            client.post('/pedro/prospect-search',data=dict(form,search_limit='-1'))
+            with closing(sqlite3.connect(db_path)) as db:
+                self.assertEqual(db.execute('SELECT search_limit FROM prospect_preferences').fetchone()[0],8)
+
     def test_quote_invoice_drafts_are_private_and_itemised(self):
         with tempfile.TemporaryDirectory() as folder:
             sent=[]

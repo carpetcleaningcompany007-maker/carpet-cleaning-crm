@@ -1,0 +1,20 @@
+{% extends 'base.html' %}
+{% block title %}Find business customers{% endblock %}
+{% block content %}
+<section class="panel prospect-panel">
+  <span class="eyebrow">THE CARPET CLEANING COMPANY</span>
+  <h2>Your search preferences</h2>
+  <p>Choose the places and types of business you would like us to look for. Your choices are saved in Pedro’s separate workspace.</p>
+  <p class="prospect-status"><strong>Not connected yet:</strong> saving these preferences does not start searches, schedule them or send emails. The connection is still being built.</p>
+  {% with messages = get_flashed_messages() %}{% for message in messages %}<p class="note">{{message}}</p>{% endfor %}{% endwith %}
+  <form method="post" class="prospect-form">
+    <input type="hidden" name="csrf" value="{{csrf_token}}">
+    <label>Town, area or counties<input name="area" value="{{preferences.area}}" required maxlength="200" placeholder="Oxford, Oxfordshire and surrounding areas"></label>
+    <label>Business types<textarea name="business_types" rows="3" maxlength="400" required placeholder="Hotels, pubs, care homes, offices">{{preferences.business_types}}</textarea></label>
+    <label>How often<select name="frequency">{% for value,label in [('daily','Every day'),('weekdays','Every weekday'),('weekly','Once a week'),('monthly','Once a month')] %}<option value="{{value}}" {% if preferences.frequency == value %}selected{% endif %}>{{label}}</option>{% endfor %}</select></label>
+    <label>Maximum searches per run<input type="number" name="search_limit" min="1" max="100" required value="{{preferences.search_limit}}"></label>
+    <label>Maximum introductory emails per run<input type="number" name="email_limit" min="0" max="100" required value="{{preferences.email_limit}}"><small>Set this to 0 if you don’t want emails sent.</small></label>
+    <button>Save search preferences</button>
+  </form>
+</section>
+{% endblock %}

@@ -36,6 +36,8 @@ def create_app(test_config=None):
         CREATE TABLE IF NOT EXISTS login_attempts (address TEXT PRIMARY KEY,failures INTEGER NOT NULL,since REAL NOT NULL);
         CREATE TABLE IF NOT EXISTS business_settings (id INTEGER PRIMARY KEY CHECK(id=1),business_name TEXT NOT NULL DEFAULT 'Appolo Cleaning Services',owner_name TEXT NOT NULL DEFAULT 'Pedro',phone TEXT NOT NULL DEFAULT '',business_email TEXT NOT NULL DEFAULT '',copy_email TEXT NOT NULL DEFAULT '',website TEXT NOT NULL DEFAULT '',review_url TEXT NOT NULL DEFAULT '');
         INSERT OR IGNORE INTO business_settings(id) VALUES(1);
+        CREATE TABLE IF NOT EXISTS prospect_preferences (id INTEGER PRIMARY KEY CHECK(id=1), area TEXT NOT NULL DEFAULT 'Oxfordshire', frequency TEXT NOT NULL DEFAULT 'weekly', search_limit INTEGER NOT NULL DEFAULT 10, email_limit INTEGER NOT NULL DEFAULT 5, business_types TEXT NOT NULL DEFAULT 'Hotels, pubs, offices, care homes', search_reviews INTEGER NOT NULL DEFAULT 1, search_cqc INTEGER NOT NULL DEFAULT 1);
+        INSERT OR IGNORE INTO prospect_preferences(id) VALUES(1);
         CREATE TABLE IF NOT EXISTS booking_requests (id INTEGER PRIMARY KEY,customer_id INTEGER NOT NULL,token_hash TEXT NOT NULL UNIQUE,appointment_date TEXT NOT NULL,appointment_time TEXT NOT NULL,expires_at INTEGER NOT NULL,submitted_at INTEGER, address TEXT NOT NULL DEFAULT '',postcode TEXT NOT NULL DEFAULT '', form_email_status TEXT NOT NULL DEFAULT 'pending',created_at INTEGER NOT NULL);
         CREATE TABLE IF NOT EXISTS message_queue (id INTEGER PRIMARY KEY,booking_id INTEGER NOT NULL,kind TEXT NOT NULL, due_at INTEGER NOT NULL,status TEXT NOT NULL DEFAULT 'pending',error TEXT NOT NULL DEFAULT '', UNIQUE(booking_id,kind));''')
         cols = {r[1] for r in db.execute('PRAGMA table_info(customers)')}
@@ -422,6 +424,30 @@ def create_app(test_config=None):
             flash('Business details saved.')
             return redirect(url_for('business_settings'))
         return render_template('business_settings.html')
+
+    @app.route('/prospect-search', methods=['GET','POST'])
+    @login_required
+    def prospect_search():
+        if request.method == 'POST':
+            area=request.form.get('area','').strip()[:200]
+            types=request.form.get('business_types','').strip()[:400]
+            frequency=request.form.get('frequency','')
+            try:
+                searches=int(request.form.get('search_limit',''))
+                emails=int(request.form.get('email_limit',''))
+            except ValueError:
+                searches=emails=-1
+            if not area or not types or frequency not in ('daily','weekdays','weekly','monthly') or not (1 <= searches <= 100) or not (0 <= emails <= 100):
+                flash('Please enter an area, business types and search and email limits between 0 and 100. Searches must be at least 1.')
+                return redirect(url_for('prospect_search'))
+            with connection() as db:
+                db.execute('UPDATE prospect_preferences SET area=?,frequency=?,search_limit=?,email_limit=?,business_types=? WHERE id=1',
+                    (area,frequency,searches,emails,types))
+            flash('Preferences saved. Searches and emails are not connected or scheduled yet.')
+            return redirect(url_for('prospect_search'))
+        with connection() as db:
+            preferences=dict(db.execute('SELECT * FROM prospect_preferences WHERE id=1').fetchone())
+        return render_template('prospect_search.html', preferences=preferences)
     from .documents import register_documents
     register_documents(app, connection, login_required, send_message, email_html)
     return app
