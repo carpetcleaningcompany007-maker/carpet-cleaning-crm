@@ -93,29 +93,30 @@ def register_documents(app, connection, login_required, send_message, email_html
 
     def make_pdf(item,kind,business):
         label=kind_label(kind); stream=io.BytesIO()
-        styles=getSampleStyleSheet();normal=styles['BodyText']; title=styles['Title']
-        normal.fontName='Helvetica'; normal.fontSize=9; normal.leading=14; normal.textColor=colors.HexColor('#263c50')
-        title.fontName='Helvetica-Bold'; title.fontSize=24; title.textColor=colors.HexColor('#0b2d54'); title.alignment=0
+        styles=getSampleStyleSheet(); normal=styles['BodyText']
+        normal.fontName='Helvetica'; normal.fontSize=9; normal.leading=14; normal.textColor=colors.HexColor('#263548')
         def para(value): return Paragraph(escape(str(value or '')).replace('\n','<br/>'),normal)
+        def bold(value): return Paragraph('<b>'+escape(str(value or ''))+'</b>',normal)
+        def field(name,value): return [bold(name),para(value),Spacer(1,3*mm)]
         number=('Q' if kind=='quote' else 'INV')+'-'+str(item['id']).zfill(4)
-        story=[Paragraph(label.upper(),title),Spacer(1,5*mm)]
-        left=para(item['name']+'\n'+item['address'])
-        meta=para(label+' date: '+item['document_date']+'\nNumber: '+number+(('\nDue date: '+item['due_date']) if item['due_date'] else '')+(('\nReference: '+item['reference']) if item['reference'] else ''))
-        details=para('\n'.join(x for x in (business['business_name'],business['address'],business['phone'],business['business_email'],business['website']) if x))
-        logo=Image(str(Path(__file__).parent/'static'/'appolo-oxford-logo.png'),width=31*mm,height=31*mm,mask='auto')
-        logo_box=Table([[logo]],colWidths=[48*mm],style=TableStyle([('LEFTPADDING',(0,0),(-1,-1),0),('TOPPADDING',(0,0),(-1,-1),0),('BOTTOMPADDING',(0,0),(-1,-1),0)]))
-        details=[logo_box,Spacer(1,3*mm),details]
-        story.append(Table([[left,meta,details]],colWidths=[61*mm,55*mm,59*mm],style=TableStyle([('VALIGN',(0,0),(-1,-1),'TOP')])));story.append(Spacer(1,8*mm))
-        rows=[[para('Description'),para('Qty'),para('Unit price'),para('Total')]]
+        title=styles['Title'];title.fontName='Helvetica';title.fontSize=24;title.leading=28;title.alignment=0;title.textColor=colors.HexColor('#1d2b3e')
+        left=[Paragraph(label.upper(),title),Spacer(1,3*mm),bold(item['name']),para(item['address'])]
+        meta=field(label+' date',item['document_date'])+field(label+' number',number)
+        if item['due_date']: meta+=field('Due date',item['due_date'])
+        if item['reference']: meta+=field('Reference',item['reference'])
+        logo=Image(str(Path(__file__).parent/'static'/'appolo-oxford-logo.png'),width=30*mm,height=30*mm,mask='auto')
+        details=[logo,Spacer(1,2*mm),bold(business['business_name']),para('\n'.join(x for x in (business['address'],business['phone'],business['business_email'],business['website']) if x))]
+        story=[Table([[left,meta,details]],colWidths=[65*mm,52*mm,58*mm],style=TableStyle([('VALIGN',(0,0),(-1,-1),'TOP'),('LEFTPADDING',(0,0),(-1,-1),0),('RIGHTPADDING',(0,0),(-1,-1),8)])),Spacer(1,12*mm)]
+        rows=[[bold('Description'),bold('Qty'),bold('Unit price'),bold('Total')]]
         for line in item['lines']:
             rows.append([para(line['description']),para(line['quantity']),para('£%.2f'%(line['unit_pence']/100)),para('£%.2f'%(line['total_pence']/100))])
         table=Table(rows,colWidths=[90*mm,17*mm,34*mm,34*mm],repeatRows=1)
-        table.setStyle(TableStyle([('VALIGN',(0,0),(-1,-1),'TOP'),('BACKGROUND',(0,0),(-1,0),colors.HexColor('#e9f3f2')),('LINEBELOW',(0,0),(-1,0),0.8,colors.HexColor('#167c70')),('LINEBELOW',(0,1),(-1,-1),0.3,colors.HexColor('#d8d8d8')),('TOPPADDING',(0,0),(-1,-1),8),('BOTTOMPADDING',(0,0),(-1,-1),8)]));story.append(table)
-        total_table=Table([[para('TOTAL'),para('£%.2f'%(item['total_pence']/100))]],colWidths=[140*mm,35*mm],style=TableStyle([('BACKGROUND',(0,0),(-1,-1),colors.HexColor('#e9f3f2')),('TOPPADDING',(0,0),(-1,-1),12),('BOTTOMPADDING',(0,0),(-1,-1),12)]))
-        story.extend([Spacer(1,8*mm),total_table,Spacer(1,5*mm)])
-        if item['notes']:story.extend([para(item['notes']),Spacer(1,5*mm)])
+        table.setStyle(TableStyle([('VALIGN',(0,0),(-1,-1),'TOP'),('LINEBELOW',(0,0),(-1,0),0.8,colors.HexColor('#2c3846')),('LINEBELOW',(0,1),(-1,-1),0.3,colors.HexColor('#d8dde2')),('TOPPADDING',(0,0),(-1,-1),9),('BOTTOMPADDING',(0,0),(-1,-1),9)]));story.append(table)
+        total_table=Table([[bold('TOTAL GBP'),bold('£%.2f'%(item['total_pence']/100))]],colWidths=[40*mm,35*mm],hAlign='RIGHT',style=TableStyle([('LINEABOVE',(0,0),(-1,0),0.8,colors.HexColor('#2c3846')),('TOPPADDING',(0,0),(-1,-1),10),('BOTTOMPADDING',(0,0),(-1,-1),10)]))
+        story.extend([Spacer(1,5*mm),total_table,Spacer(1,5*mm)])
+        if item['notes']: story.extend([bold('Notes'),Spacer(1,2*mm),para(item['notes']),Spacer(1,5*mm)])
         story.append(para('No VAT has been added.'))
-        SimpleDocTemplate(stream,pagesize=A4,leftMargin=17*mm,rightMargin=17*mm,topMargin=18*mm,bottomMargin=18*mm).build(story)
+        SimpleDocTemplate(stream,pagesize=A4,leftMargin=17*mm,rightMargin=17*mm,topMargin=20*mm,bottomMargin=18*mm).build(story)
         return stream.getvalue()
 
     def email_body(item,kind,business):
