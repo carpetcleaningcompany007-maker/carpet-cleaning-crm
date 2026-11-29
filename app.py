@@ -12354,7 +12354,8 @@ def customer_form_preview_html(message, footer=""):
     """Render the temporary email text identically for preview and delivery."""
     def linked_text(text):
         return "".join(
-            '<a href="' + html_lib.escape(piece, quote=True) + '">' + html_lib.escape(piece) + '</a>'
+            ('<a href="' + html_lib.escape(piece, quote=True) + '" style="display:inline-block;background:#1454b8;color:#ffffff;text-decoration:none;font-weight:bold;padding:14px 24px;border-radius:8px;text-align:center">Complete your contact details</a>'
+             if '/booking-form' in piece else '<a href="' + html_lib.escape(piece, quote=True) + '">' + html_lib.escape(piece) + '</a>')
             if piece.startswith(('https://', 'http://')) else html_lib.escape(piece)
             for piece in re.split(r'(https?://[^\s<>]+)', text)
         )
