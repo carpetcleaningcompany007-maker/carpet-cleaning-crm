@@ -27,3 +27,8 @@
 .sidebar-logo{width:160px}.document-logo{background:#0b2d54;border-radius:5px;padding:6px;max-width:150px}.public-hero .customer-logo{width:190px}
 
 .sidebar-logo{width:100px}.document-logo{background:transparent;padding:0;max-width:105px}.public-hero .customer-logo{width:125px}
+
+.document-paper table th:not(:first-child), .document-paper table td:not(:first-child) { text-align: center; }
+.setup-list p { line-height: 1.5; }
+.setup-list small { color: #5a6778; }
+.invoice-payment { margin-top: 1.5rem; }

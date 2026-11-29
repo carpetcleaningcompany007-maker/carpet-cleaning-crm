@@ -8,6 +8,7 @@ from flask import abort, flash, redirect, render_template, request, url_for, sen
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import getSampleStyleSheet
+from reportlab.lib.enums import TA_CENTER
 from reportlab.lib.units import mm
 from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle, Image
 from pathlib import Path
@@ -97,6 +98,10 @@ def register_documents(app, connection, login_required, send_message, email_html
         normal.fontName='Helvetica'; normal.fontSize=9; normal.leading=14; normal.textColor=colors.HexColor('#263548')
         def para(value): return Paragraph(escape(str(value or '')).replace('\n','<br/>'),normal)
         def bold(value): return Paragraph('<b>'+escape(str(value or ''))+'</b>',normal)
+        centered=styles['BodyText'].clone('CenteredPrice'); centered.alignment=TA_CENTER
+        def middle(value, strong=False):
+            text=escape(str(value or ''))
+            return Paragraph('<b>'+text+'</b>' if strong else text,centered)
         def field(name,value): return [bold(name),para(value),Spacer(1,3*mm)]
         number=('Q' if kind=='quote' else 'INV')+'-'+str(item['id']).zfill(4)
         title=styles['Title'];title.fontName='Helvetica';title.fontSize=24;title.leading=28;title.alignment=0;title.textColor=colors.HexColor('#1d2b3e')
@@ -107,14 +112,16 @@ def register_documents(app, connection, login_required, send_message, email_html
         logo=Image(str(Path(__file__).parent/'static'/'appolo-skyline-logo.png'),width=25*mm,height=26.7*mm,mask='auto')
         details=[logo,Spacer(1,2*mm),bold(business['business_name']),para('\n'.join(x for x in (business['address'],business['phone'],business['business_email'],business['website']) if x))]
         story=[Table([[left,meta,details]],colWidths=[65*mm,52*mm,58*mm],style=TableStyle([('VALIGN',(0,0),(-1,-1),'TOP'),('LEFTPADDING',(0,0),(-1,-1),0),('RIGHTPADDING',(0,0),(-1,-1),8)])),Spacer(1,12*mm)]
-        rows=[[bold('Description'),bold('Qty'),bold('Unit price'),bold('Total')]]
+        rows=[[bold('Description'),middle('Qty',True),middle('Unit price',True),middle('Total',True)]]
         for line in item['lines']:
-            rows.append([para(line['description']),para(line['quantity']),para('£%.2f'%(line['unit_pence']/100)),para('£%.2f'%(line['total_pence']/100))])
+            rows.append([para(line['description']),middle(line['quantity']),middle('£%.2f'%(line['unit_pence']/100)),middle('£%.2f'%(line['total_pence']/100))])
         table=Table(rows,colWidths=[90*mm,17*mm,34*mm,34*mm],repeatRows=1)
         table.setStyle(TableStyle([('VALIGN',(0,0),(-1,-1),'TOP'),('LINEBELOW',(0,0),(-1,0),0.8,colors.HexColor('#2c3846')),('LINEBELOW',(0,1),(-1,-1),0.3,colors.HexColor('#d8dde2')),('TOPPADDING',(0,0),(-1,-1),9),('BOTTOMPADDING',(0,0),(-1,-1),9)]));story.append(table)
         total_table=Table([[bold('TOTAL GBP'),bold('£%.2f'%(item['total_pence']/100))]],colWidths=[40*mm,35*mm],hAlign='RIGHT',style=TableStyle([('LINEABOVE',(0,0),(-1,0),0.8,colors.HexColor('#2c3846')),('TOPPADDING',(0,0),(-1,-1),10),('BOTTOMPADDING',(0,0),(-1,-1),10)]))
         story.extend([Spacer(1,5*mm),total_table,Spacer(1,5*mm)])
         if item['notes']: story.extend([bold('Notes'),Spacer(1,2*mm),para(item['notes']),Spacer(1,5*mm)])
+        if kind=='invoice' and item['reference']!='SAMPLE ONLY — NO PAYMENT DUE' and all(business.get(k) for k in ('bank_account_name','bank_sort_code','bank_account_number')):
+            story.extend([bold('How to pay'),Spacer(1,2*mm),para('Bank transfer\nAccount name: '+business['bank_account_name']+'\nSort code: '+business['bank_sort_code']+'\nAccount number: '+business['bank_account_number']+'\nReference: '+number),Spacer(1,5*mm)])
         story.append(para('No VAT has been added.'))
         SimpleDocTemplate(stream,pagesize=A4,leftMargin=17*mm,rightMargin=17*mm,topMargin=20*mm,bottomMargin=18*mm).build(story)
         return stream.getvalue()
@@ -133,9 +140,9 @@ def register_documents(app, connection, login_required, send_message, email_html
         number='INV-'+str(item['id']).zfill(4)
         due=('<p style="margin:8px 0;color:#596579">Due '+esc(datetime.strptime(item['due_date'],'%Y-%m-%d').strftime('%d %B %Y'))+'</p>') if item['due_date'] else ''
         blocks=''.join('<p style="margin:0 0 18px;line-height:1.6">'+esc(part).replace('\n','<br>')+'</p>' for part in body.split('\n\n'))
-        rows=''.join('<tr><td style="padding:12px 0;border-bottom:1px solid #d9dfe5">'+esc(line['description'])+'</td><td style="padding:12px 0;border-bottom:1px solid #d9dfe5;text-align:right">£'+format(line['total_pence']/100,'.2f')+'</td></tr>' for line in item['lines'])
+        rows=''.join('<tr><td style="padding:12px 0;border-bottom:1px solid #d9dfe5">'+esc(line['description'])+'</td><td style="padding:12px 0;border-bottom:1px solid #d9dfe5;text-align:center">£'+format(line['total_pence']/100,'.2f')+'</td></tr>' for line in item['lines'])
         logo='https://carpet-cleaning-crm.onrender.com/pedro/static/appolo-skyline-logo.png'
-        return f'''<!doctype html><html><body style="margin:0;background:#f2f3f4;font-family:Arial,sans-serif;color:#1c2d42;padding:20px 12px"><div style="max-width:600px;margin:auto;background:white;border-radius:8px;overflow:hidden"><div style="background:#0b2d54;text-align:center;padding:16px"><img src="{logo}" alt="{esc(business['business_name'])}" style="width:105px;height:auto"></div><div style="padding:28px"><p style="margin:0;color:#556275;font-size:14px">{esc(business['business_name'])}</p><p style="margin:10px 0 0;font-size:30px;font-weight:bold">£{item['total_pence']/100:.2f} <span style="font-size:14px;font-weight:normal">GBP</span></p>{due}<p style="margin:8px 0 26px;color:#596579">Invoice #: {number}</p>{blocks}<p style="color:#596579;font-size:13px">Your invoice PDF is attached to this email.</p><table style="border-collapse:collapse;width:100%;font-size:14px"><tr style="border-bottom:1px solid #8c9bab"><th style="padding:10px 0;text-align:left">Description</th><th style="padding:10px 0;text-align:right">Amount</th></tr>{rows}<tr><td style="padding:14px 0;font-weight:bold">Total</td><td style="padding:14px 0;font-weight:bold;text-align:right">£{item['total_pence']/100:.2f}</td></tr></table></div></div></body></html>'''
+        return f'''<!doctype html><html><body style="margin:0;background:#f2f3f4;font-family:Arial,sans-serif;color:#1c2d42;padding:20px 12px"><div style="max-width:600px;margin:auto;background:white;border-radius:8px;overflow:hidden"><div style="background:#0b2d54;text-align:center;padding:16px"><img src="{logo}" alt="{esc(business['business_name'])}" style="width:105px;height:auto"></div><div style="padding:28px"><div style="text-align:center"><p style="margin:0;color:#556275;font-size:14px">{esc(business['business_name'])}</p><p style="margin:10px 0 0;font-size:30px;font-weight:bold">£{item['total_pence']/100:.2f} <span style="font-size:14px;font-weight:normal">GBP</span></p>{due}<p style="margin:8px 0 26px;color:#596579">Invoice #: {number}</p></div>{blocks}<p style="color:#596579;font-size:13px">Your invoice PDF is attached to this email.</p><table style="border-collapse:collapse;width:100%;font-size:14px"><tr style="border-bottom:1px solid #8c9bab"><th style="padding:10px 0;text-align:left">Description</th><th style="padding:10px 0;text-align:center">Amount</th></tr>{rows}<tr><td style="padding:14px 0;font-weight:bold">Total</td><td style="padding:14px 0;font-weight:bold;text-align:center">£{item['total_pence']/100:.2f}</td></tr></table></div></div></body></html>'''
 
     @app.get('/documents/<kind>/<int:document_id>/pdf')
     @login_required

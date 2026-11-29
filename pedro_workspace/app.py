@@ -41,7 +41,8 @@ def create_app(test_config=None):
         cols = {r[1] for r in db.execute('PRAGMA table_info(customers)')}
         if 'status' not in cols: db.execute("ALTER TABLE customers ADD COLUMN status TEXT NOT NULL DEFAULT 'Enquiry'")
         business_cols = {r[1] for r in db.execute('PRAGMA table_info(business_settings)')}
-        if 'address' not in business_cols: db.execute("ALTER TABLE business_settings ADD COLUMN address TEXT NOT NULL DEFAULT ''")
+        for field in ('address','bank_account_name','bank_sort_code','bank_account_number'):
+            if field not in business_cols: db.execute(f"ALTER TABLE business_settings ADD COLUMN {field} TEXT NOT NULL DEFAULT ''")
         booking_cols = {r[1] for r in db.execute('PRAGMA table_info(booking_requests)')}
         for field in ('what3words','access_info'):
             if field not in booking_cols: db.execute(f"ALTER TABLE booking_requests ADD COLUMN {field} TEXT NOT NULL DEFAULT ''")
@@ -404,10 +405,18 @@ def create_app(test_config=None):
     @app.route('/business-settings',methods=['GET','POST'])
     @login_required
     def business_settings():
-        fields=['business_name','owner_name','phone','business_email','copy_email','website','review_url','address']
+        fields=['business_name','owner_name','phone','business_email','copy_email','website','review_url','address','bank_account_name','bank_sort_code','bank_account_number']
         if request.method=='POST':
             values={key:request.form.get(key,'').strip()[:300] for key in fields}
             if not values['business_name']: flash('Please enter the business name.'); return redirect(url_for('business_settings'))
+            bank_fields=('bank_account_name','bank_sort_code','bank_account_number')
+            if any(values[k] for k in bank_fields):
+                sort_code=re.sub(r'[ -]','',values['bank_sort_code'])
+                account_number=re.sub(r'[ -]','',values['bank_account_number'])
+                if not values['bank_account_name'] or not re.fullmatch(r'[0-9]{6}',sort_code) or not re.fullmatch(r'[0-9]{8}',account_number):
+                    flash('Please enter the account name, a six-digit sort code and an eight-digit account number. No changes were saved.'); return redirect(url_for('business_settings')+'#payment-details')
+                values['bank_sort_code']='-'.join(sort_code[i:i+2] for i in (0,2,4))
+                values['bank_account_number']=account_number
             with connection() as db:
                 db.execute('UPDATE business_settings SET '+','.join(f'{k}=?' for k in fields)+' WHERE id=1',tuple(values[k] for k in fields))
             flash('Business details saved.')

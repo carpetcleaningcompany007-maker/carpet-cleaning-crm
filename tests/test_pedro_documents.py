@@ -8,6 +8,36 @@ from werkzeug.wrappers import Response
 from pedro_workspace.app import create_app
 
 class DocumentsTest(unittest.TestCase):
+    def test_setup_checklist_and_invoice_payment_details(self):
+        with tempfile.TemporaryDirectory() as folder:
+            app=create_app({'TESTING':True,'SECRET_KEY':'test','ADMIN_PASSWORD_HASH':generate_password_hash('password'),'DATABASE':str(Path(folder)/'pedro.db'),'SESSION_COOKIE_SECURE':False})
+            client=Client(DispatcherMiddleware(Response('parent'),{'/pedro':app}),Response)
+            csrf=re.search(rb'name="csrf" value="([^"]+)',client.get('/pedro/login').data).group(1).decode()
+            client.post('/pedro/login',data={'username':'pedro','password':'password','csrf':csrf})
+            dashboard=client.get('/pedro/'); csrf=re.search(rb'name="csrf" value="([^"]+)',dashboard.data).group(1).decode()
+            self.assertIn(b'Add your bank details',dashboard.data)
+            details={'csrf':csrf,'business_name':'Appolo','owner_name':'Pedro','address':'Oxford','phone':'01234','website':'https://example.test','business_email':'pedro@example.test','copy_email':'paul@example.test','review_url':'https://example.test/review','bank_account_name':'Appolo Test','bank_sort_code':'12-34-56','bank_account_number':'12345678'}
+            invalid=dict(details,bank_account_number='123')
+            client.post('/pedro/business-settings',data=invalid)
+            self.assertIn(b'Add your bank details',client.get('/pedro/').data)
+            client.post('/pedro/business-settings',data=details)
+            dashboard=client.get('/pedro/')
+            self.assertNotIn(b'Add your bank details',dashboard.data)
+            self.assertNotIn(b'Finish setting up your business',dashboard.data)
+            client.post('/pedro/customers',data={'csrf':csrf,'name':'Example','email':'example@example.test'})
+            for kind in ('invoice','quote'):
+                response=client.post('/pedro/documents/'+kind+'/new',data={'csrf':csrf,'customer_id':'1','document_date':'2026-11-29','description':['Cleaning'],'quantity':['1'],'unit_price':['80']})
+                page=client.get(response.headers['Location'])
+                pdf=client.get(response.headers['Location']+'/pdf')
+                self.assertTrue(pdf.data.startswith(b'%PDF'))
+                if kind=='invoice':
+                    self.assertIn(b'How to pay',page.data);self.assertIn(b'12-34-56',page.data)
+                    Path(folder,'preview.pdf').write_bytes(pdf.data)
+                    import os
+                    if os.environ.get('PEDRO_PDF_CHECK_PATH'): Path(os.environ['PEDRO_PDF_CHECK_PATH']).write_bytes(pdf.data)
+                else:
+                    self.assertNotIn(b'How to pay',page.data);self.assertNotIn(b'12345678',page.data)
+
     def test_quote_invoice_drafts_are_private_and_itemised(self):
         with tempfile.TemporaryDirectory() as folder:
             sent=[]
