@@ -41,6 +41,16 @@ class WorkflowTest(unittest.TestCase):
             app.extensions['pedro_process_messages']();self.assertEqual(len(sent),3)
             self.assertIn('https://example.test/review',sent[2][2])
             self.assertTrue(all(m[4] for m in sent))
+            # Manually recorded jobs appear in UK-local arrival order, without sending email.
+            now=datetime.now(ZoneInfo('Europe/London'))
+            client.post('/pedro/customers',data={'csrf':csrf,'name':'Earlier customer'})
+            client.post('/pedro/customers/1/appointment',data={'csrf':csrf,'date':now.strftime('%Y-%m-%d'),'time':'14:00'})
+            client.post('/pedro/customers/2/appointment',data={'csrf':csrf,'date':now.strftime('%Y-%m-%d'),'time':'09:00'})
+            dashboard=client.get('/pedro/').data
+            self.assertLess(dashboard.index(b'Earlier customer'),dashboard.index(b'Test Customer'))
+            self.assertIn(b'09:00',dashboard);self.assertIn(b'14:00',dashboard)
+            self.assertEqual(len(sent),3)
+            self.assertIn(b'Appointment',client.get('/pedro/customers/2').data)
             with closing(sqlite3.connect(dbpath)) as db:
                 self.assertEqual(db.execute("SELECT count(*) FROM message_queue WHERE status='sent'").fetchone()[0],2)
                 db.execute("UPDATE message_queue SET status='pending', due_at=0 WHERE kind='review'");db.commit()

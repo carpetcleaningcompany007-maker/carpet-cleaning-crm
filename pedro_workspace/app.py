@@ -87,9 +87,13 @@ def create_app(test_config=None):
     @app.get('/')
     @login_required
     def dashboard():
+        today=datetime.now(ZoneInfo('Europe/London')).date()
         with connection() as db:
             totals=dict(db.execute("SELECT COUNT(*) AS enquiries, COALESCE(SUM(status='Booked'),0) AS booked, COALESCE(SUM(status='Completed'),0) AS completed FROM customers").fetchone())
-        return render_template('home_crm.html',totals=totals)
+            today_jobs=[dict(r) for r in db.execute('''SELECT c.id,c.name,c.status,b.appointment_time,b.address,b.postcode
+                FROM customers c JOIN booking_requests b ON b.id=(SELECT id FROM booking_requests WHERE customer_id=c.id AND submitted_at IS NOT NULL ORDER BY id DESC LIMIT 1)
+                WHERE c.status IN ('Booked','Completed') AND b.appointment_date=? ORDER BY b.appointment_time,c.name COLLATE NOCASE''',(today.isoformat(),))]
+        return render_template('home_crm.html',totals=totals,today_jobs=today_jobs,today=today)
     @app.route('/customers', methods=['GET','POST'])
     @login_required
     def customers():
@@ -138,6 +142,35 @@ def create_app(test_config=None):
             for booking in bookings:
                 booking['messages']=[dict(m) for m in db.execute('SELECT kind,status,error FROM message_queue WHERE booking_id=? ORDER BY id',(booking['id'],))]
         return render_template('customer_detail.html',customer=dict(row),bookings=bookings)
+    @app.post('/customers/<int:customer_id>/appointment')
+    @login_required
+    def save_appointment(customer_id):
+        try:
+            appointment=datetime.strptime(request.form.get('date','')+' '+request.form.get('time',''),'%Y-%m-%d %H:%M').replace(tzinfo=ZoneInfo('Europe/London'))
+        except ValueError:
+            flash('Please enter an appointment date and arrival time.'); return redirect(url_for('customer_detail',customer_id=customer_id))
+        now=int(time.time())
+        with connection() as db:
+            customer=db.execute('SELECT id,status FROM customers WHERE id=?',(customer_id,)).fetchone()
+            if not customer: abort(404)
+            pending=db.execute('SELECT id FROM booking_requests WHERE customer_id=? AND submitted_at IS NULL AND expires_at>? AND form_email_status IN (?,?) ORDER BY id DESC LIMIT 1',(customer_id,now,'pending','sent')).fetchone()
+            if pending:
+                flash('A customer form is still awaiting completion. Wait for it or send a new form with the revised time.'); return redirect(url_for('customer_detail',customer_id=customer_id))
+            booking=db.execute('SELECT id FROM booking_requests WHERE customer_id=? AND submitted_at IS NOT NULL ORDER BY id DESC LIMIT 1',(customer_id,)).fetchone()
+            if booking:
+                db.execute('UPDATE booking_requests SET appointment_date=?,appointment_time=? WHERE id=?',(appointment.strftime('%Y-%m-%d'),appointment.strftime('%H:%M'),booking['id']))
+                review_due=max(appointment.replace(hour=19,minute=0),appointment+timedelta(hours=2))
+                if int(review_due.timestamp()) <= now:
+                    db.execute("UPDATE message_queue SET status='cancelled',error='Appointment moved to a past date or time' WHERE booking_id=? AND kind='review' AND status='pending'",(booking['id'],))
+                else:
+                    db.execute("UPDATE message_queue SET due_at=? WHERE booking_id=? AND kind='review' AND status='pending'",(int(review_due.timestamp()),booking['id']))
+            else:
+                # Manual booking has no customer form link and triggers no messages.
+                db.execute("INSERT INTO booking_requests(customer_id,token_hash,appointment_date,appointment_time,expires_at,submitted_at,form_email_status,created_at) VALUES(?,?,?,?,?,?,?,?)",(customer_id,hashlib.sha256(secrets.token_bytes(32)).hexdigest(),appointment.strftime('%Y-%m-%d'),appointment.strftime('%H:%M'),now-1,now,'manual',now))
+            if customer['status']!='Completed': db.execute("UPDATE customers SET status='Booked' WHERE id=?",(customer_id,))
+        flash('Appointment saved. No email was sent; tell the customer separately if the time changed.')
+        return redirect(url_for('customer_detail',customer_id=customer_id))
+
     def send_message(recipient,subject,body,business,copy=False):
         # Use the existing mail account; replies go to Pedro, never pretend his address is the sender.
         if app.config.get('MAIL_SENDER'):
