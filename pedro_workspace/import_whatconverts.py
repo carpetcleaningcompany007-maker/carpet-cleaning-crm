@@ -25,9 +25,9 @@ def import_leads(db_path, raw):
             if not lead_id: continue
             if db.execute('SELECT 1 FROM whatconverts_leads WHERE lead_id=?', (lead_id,)).fetchone():
                 out['skipped'] += 1; continue
-            name = fields.get('Contact Name') or fields.get('Caller Name') or 'Name not supplied'
-            email = fields.get('Email Address') or fields.get('Email') or ''
-            phone = fields.get('Phone Number') or ''
+            name = fields.get('Contact Name') or fields.get('First Name *') or fields.get('First Name') or fields.get('Caller Name') or 'Name not supplied'
+            email = fields.get('Email Address') or fields.get('Email') or fields.get('Email Address *') or fields.get('Email *') or ''
+            phone = fields.get('Phone Number') or fields.get('Phone Number *') or fields.get('Phone') or ''
             matches=set()
             if email:
                 matches.update(r['id'] for r in db.execute('SELECT id FROM customers WHERE lower(trim(email))=?', (email.lower().strip(),)))
