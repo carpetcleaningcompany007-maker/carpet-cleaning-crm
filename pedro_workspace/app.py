@@ -1,5 +1,5 @@
 """Pedro's isolated workspace, mounted beneath the existing CRM service."""
-import csv, io, os, secrets, sqlite3, tempfile, time, hashlib, threading, smtplib, ssl, re, html
+import csv, io, json, os, secrets, sqlite3, tempfile, time, hashlib, threading, smtplib, ssl, re, html
 from email.message import EmailMessage
 from email.utils import formataddr
 from datetime import datetime, timezone
@@ -11,6 +11,7 @@ from pathlib import Path
 from flask import Flask, abort, flash, redirect, render_template, request, session, url_for, send_file
 from werkzeug.security import check_password_hash, generate_password_hash
 from .import_formspree import import_formspree
+from .import_whatconverts import import_leads
 ROOT = Path(__file__).resolve().parent
 
 def create_app(test_config=None):
@@ -39,6 +40,7 @@ def create_app(test_config=None):
         CREATE TABLE IF NOT EXISTS prospect_preferences (id INTEGER PRIMARY KEY CHECK(id=1), area TEXT NOT NULL DEFAULT 'Oxfordshire', frequency TEXT NOT NULL DEFAULT 'weekly', search_limit INTEGER NOT NULL DEFAULT 10, email_limit INTEGER NOT NULL DEFAULT 5, business_types TEXT NOT NULL DEFAULT 'Hotels, pubs, offices, care homes', search_reviews INTEGER NOT NULL DEFAULT 1, search_cqc INTEGER NOT NULL DEFAULT 1);
         INSERT OR IGNORE INTO prospect_preferences(id) VALUES(1);
         CREATE TABLE IF NOT EXISTS workspace_migrations (name TEXT PRIMARY KEY);
+        CREATE TABLE IF NOT EXISTS whatconverts_leads (lead_id TEXT PRIMARY KEY, customer_id INTEGER NOT NULL, lead_date TEXT NOT NULL DEFAULT '', lead_type TEXT NOT NULL DEFAULT '', marketing_source TEXT NOT NULL DEFAULT '', campaign TEXT NOT NULL DEFAULT '', keyword TEXT NOT NULL DEFAULT '', quote_value TEXT NOT NULL DEFAULT '', sales_value TEXT NOT NULL DEFAULT '', review_flag TEXT NOT NULL DEFAULT '', raw_json TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS booking_requests (id INTEGER PRIMARY KEY,customer_id INTEGER NOT NULL,token_hash TEXT NOT NULL UNIQUE,appointment_date TEXT NOT NULL,appointment_time TEXT NOT NULL,expires_at INTEGER NOT NULL,submitted_at INTEGER, address TEXT NOT NULL DEFAULT '',postcode TEXT NOT NULL DEFAULT '', form_email_status TEXT NOT NULL DEFAULT 'pending',created_at INTEGER NOT NULL);
         CREATE TABLE IF NOT EXISTS message_queue (id INTEGER PRIMARY KEY,booking_id INTEGER NOT NULL,kind TEXT NOT NULL, due_at INTEGER NOT NULL,status TEXT NOT NULL DEFAULT 'pending',error TEXT NOT NULL DEFAULT '', UNIQUE(booking_id,kind));''')
         cols = {r[1] for r in db.execute('PRAGMA table_info(customers)')}
@@ -79,6 +81,8 @@ def create_app(test_config=None):
     def headers(response):
         response.headers.update({'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','X-Frame-Options':'DENY','Referrer-Policy':'same-origin','Content-Security-Policy':"default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'"})
         return response
+    @app.template_filter('from_json')
+    def from_json(value): return json.loads(value)
     @app.context_processor
     def context():
         with connection() as db: business = dict(db.execute('SELECT * FROM business_settings WHERE id=1').fetchone())
@@ -113,6 +117,16 @@ def create_app(test_config=None):
                 FROM customers c JOIN booking_requests b ON b.id=(SELECT id FROM booking_requests WHERE customer_id=c.id AND submitted_at IS NOT NULL ORDER BY id DESC LIMIT 1)
                 WHERE c.status IN ('Booked','Completed') AND b.appointment_date=? ORDER BY b.appointment_time,c.name COLLATE NOCASE''',(today.isoformat(),))]
         return render_template('home_crm.html',totals=totals,today_jobs=today_jobs,today=today)
+
+    @app.get('/performance')
+    @login_required
+    def performance():
+        with connection() as db:
+            db.execute('CREATE TABLE IF NOT EXISTS formspree_imports (source_key TEXT PRIMARY KEY, customer_id INTEGER, raw_json TEXT NOT NULL, flag TEXT NOT NULL)')
+            counts=dict(db.execute("SELECT COUNT(*) AS customers, COALESCE(SUM(status='Booked'),0) AS booked, COALESCE(SUM(status='Completed'),0) AS completed FROM customers").fetchone())
+            counts['whatconverts']=db.execute('SELECT COUNT(*) FROM whatconverts_leads').fetchone()[0]
+            counts['website']=db.execute('SELECT COUNT(*) FROM formspree_imports').fetchone()[0]
+        return render_template('performance.html',counts=counts)
 
     @app.get('/terms-privacy')
     @login_required
@@ -154,9 +168,17 @@ def create_app(test_config=None):
             with connection() as db: db.execute('INSERT INTO customers(name,email,phone,notes) VALUES(?,?,?,?)',(name,request.form.get('email','')[:200],request.form.get('phone','')[:100],request.form.get('notes','')[:8000]))
             return redirect(url_for('customers'))
         query=request.args.get('q','').strip()[:200]
+        source=request.args.get('source','all')
+        if source not in ('all','whatconverts','website','other'): source='all'
         with connection() as db:
-            rows=[dict(r) for r in db.execute("SELECT * FROM customers WHERE name LIKE ? OR email LIKE ? OR phone LIKE ? OR notes LIKE ? ORDER BY name COLLATE NOCASE",tuple('%'+query+'%' for _ in range(4)))]
-        return render_template('customers.html', rows=rows,query=query)
+            db.execute('CREATE TABLE IF NOT EXISTS formspree_imports (source_key TEXT PRIMARY KEY, customer_id INTEGER, raw_json TEXT NOT NULL, flag TEXT NOT NULL)')
+            rows=[dict(r) for r in db.execute("""SELECT c.*, EXISTS(SELECT 1 FROM whatconverts_leads w WHERE w.customer_id=c.id) AS has_whatconverts,
+                EXISTS(SELECT 1 FROM formspree_imports f WHERE f.customer_id=c.id) AS has_website FROM customers c
+                WHERE (c.name LIKE ? OR c.email LIKE ? OR c.phone LIKE ? OR c.notes LIKE ?) ORDER BY c.name COLLATE NOCASE""",tuple('%'+query+'%' for _ in range(4)))]
+        if source=='whatconverts': rows=[r for r in rows if r['has_whatconverts']]
+        elif source=='website': rows=[r for r in rows if r['has_website']]
+        elif source=='other': rows=[r for r in rows if not r['has_website'] and not r['has_whatconverts']]
+        return render_template('customers.html', rows=rows,query=query,source=source)
     @app.get('/jobs')
     @login_required
     def jobs():
@@ -189,10 +211,11 @@ def create_app(test_config=None):
                 if not name: abort(400)
                 db.execute('UPDATE customers SET name=?,email=?,phone=?,notes=?,status=? WHERE id=?',(name,email,phone,request.form.get('notes','')[:8000],status,customer_id))
                 return redirect(url_for('customer_detail',customer_id=customer_id))
+            imported_leads=[dict(r) for r in db.execute('SELECT lead_date,lead_type,marketing_source,campaign,keyword,quote_value,sales_value,review_flag,raw_json FROM whatconverts_leads WHERE customer_id=? ORDER BY lead_date DESC',(customer_id,))]
             bookings=[dict(r) for r in db.execute('SELECT id,appointment_date,appointment_time,submitted_at,form_email_status,address,postcode,what3words,access_info FROM booking_requests WHERE customer_id=? ORDER BY id DESC LIMIT 5',(customer_id,))]
             for booking in bookings:
                 booking['messages']=[dict(m) for m in db.execute('SELECT kind,status,error FROM message_queue WHERE booking_id=? ORDER BY id',(booking['id'],))]
-        return render_template('customer_detail.html',customer=dict(row),bookings=bookings)
+        return render_template('customer_detail.html',customer=dict(row),bookings=bookings,imported_leads=imported_leads)
     @app.post('/customers/<int:customer_id>/appointment')
     @login_required
     def save_appointment(customer_id):
@@ -394,6 +417,21 @@ def create_app(test_config=None):
             flash(f"Imported {result['imported']} entries. Test entries: {result['test']}; possible duplicates: {result['possible_duplicates']}.")
         except (UnicodeDecodeError,csv.Error,ValueError):
             flash('The export could not be read. Please check it is a Formspree CSV file.')
+        return redirect(url_for('customers'))
+    @app.post('/customers/import-whatconverts')
+    @login_required
+    def import_whatconverts():
+        upload=request.files.get('export')
+        if not upload or not upload.filename.lower().endswith('.csv'):
+            flash('Choose a WhatConverts CSV export.'); return redirect(url_for('customers'))
+        raw=upload.read(2000001)
+        if len(raw)>2000000:
+            flash('The file is too large.'); return redirect(url_for('customers'))
+        try:
+            result=import_leads(db_path,raw)
+            flash(f"Imported {result['imported']} WhatConverts leads; matched {result['matched']} to existing customers; {result['review']} need duplicate review; {result['skipped']} already imported.")
+        except (UnicodeDecodeError,csv.Error,ValueError):
+            flash('The export could not be read. Please choose a WhatConverts CSV export.')
         return redirect(url_for('customers'))
     @app.post('/bookings/<int:booking_id>/cancel-review')
     @login_required
