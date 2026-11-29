@@ -1,0 +1,45 @@
+{% extends 'workspace_shell.html' %}
+{% from '_workspace_icons.html' import icon %}
+{% set workspace_invoice_count = invoice_alerts.overdue_count + invoice_alerts.due_soon_count + invoice_alerts.no_due_date_count %}
+{% block workspace_content %}
+<div class="page-heading">
+  <div><div class="eyebrow">Today’s work · {{ dashboard_date }}</div><h1>Your day, at a glance.</h1><p>{{ dashboard_greeting }}, Paul. Here’s where things stand.</p></div>
+  <div class="heading-actions"><a class="button" href="{{ url_for('full_calendar') }}">{{ icon('calendar') }} View calendar</a><a class="button primary" href="{{ url_for('jobs_new') }}">{{ icon('plus') }} New job</a></div>
+</div>
+<section class="metrics" aria-label="Business overview">
+  <a class="metric" href="{{ url_for('today_run') }}"><div class="metric-top">{{ icon('calendar') }} Jobs today</div><div class="metric-value">{{ dashboard_metrics.jobs_today }}</div><div class="metric-bottom">{{ dashboard_schedule|length }} remaining on today’s run</div></a>
+  <a class="metric" href="{{ url_for('quotes') }}"><div class="metric-top">{{ icon('quote') }} Quotes to send</div><div class="metric-value">{{ dashboard_metrics.quotes_to_send }}{% if dashboard_metrics.quotes_to_send %}<span class="mini-tag">Action needed</span>{% endif %}</div><div class="metric-bottom">{{ 'Ready for your attention' if dashboard_metrics.quotes_to_send else 'No draft quotes waiting' }}</div></a>
+  <a class="metric" href="{{ url_for('intake_forms') }}"><div class="metric-top">{{ icon('messages') }} Open enquiries</div><div class="metric-value">{{ intake_needs_contact }}</div><div class="metric-bottom">Review customer follow-ups</div></a>
+  <a class="metric" href="{{ url_for('invoices') }}"><div class="metric-top">{{ icon('invoice') }} Invoice alerts</div><div class="metric-value">{{ workspace_invoice_count }}</div><div class="metric-bottom">{{ 'Invoices need attention' if workspace_invoice_count else 'No invoice alerts' }}</div></a>
+</section>
+<div class="dashboard-grid">
+  <div class="left-column">
+    <section class="panel" id="workspace-attention" aria-labelledby="attention-heading">
+      <header class="panel-header"><div><div class="panel-title"><h2 id="attention-heading">Needs your attention</h2><span class="number-badge" id="workspace-task-count">{{ (5 if enquiry_preview_mode and enquiry_alerts|length > 5 else enquiry_alerts|length) + (1 if dashboard_quote_ready else 0) }}</span></div><p>Quotes and customer enquiries to pick up next</p></div><a class="text-link" href="{{ url_for('intake_forms') }}">View all {{ icon('arrow') }}</a></header>
+      <div class="segmented task-tabs" role="group" aria-label="Filter enquiries"><button type="button" class="selected" data-task-filter="all" aria-pressed="true">All tasks</button><button type="button" data-task-filter="followups" aria-pressed="false">Follow-ups</button><button type="button" data-task-filter="issues" aria-pressed="false">Contact issues</button></div>
+      {% if dashboard_quote_ready %}
+      <a class="task-row" data-enquiry-kind="quotes" href="{{ url_for('quote_view',quote_id=dashboard_quote_ready.id) }}"><span class="task-icon gold">{{ icon('quote') }}</span><span class="task-copy"><span class="task-name">{{ dashboard_quote_ready.customer_name or 'Customer' }} <span>· Quote</span></span><span class="task-description">Cleaning list received · £{{ '%.0f'|format(dashboard_quote_ready.total or 0) }} draft prepared</span></span><span class="task-end"><span class="status gold">Ready to review</span><span class="row-chevron">{{ icon('chevron') }}</span></span></a>
+      {% endif %}
+      <div id="workspace-enquiries" data-refresh-url="{{ url_for('dashboard_enquiry_alerts_fragment',layout='workspace') }}">{% include '_workspace_enquiries.html' %}</div>
+      <div class="workspace-no-matches" id="workspace-no-matches" {% if enquiry_alerts or dashboard_quote_ready %}hidden{% endif %}>No tasks in this view. <a class="text-link" href="{{ url_for('intake_forms') }}">View all enquiries {{ icon('arrow') }}</a></div>
+      <footer class="panel-footer"><span>{{ 'Showing up to five prioritised enquiries' if enquiry_preview_mode else 'Current customer enquiries' }}</span><a class="text-link" href="{{ url_for('intake_forms') }}">Open enquiries {{ icon('arrow') }}</a></footer>
+    </section>
+    <p class="workspace-live-notice" id="workspace-live-notice" role="status" aria-live="polite"></p>
+    <section class="panel" aria-labelledby="messages-heading"><header class="panel-header"><h2 id="messages-heading">Today’s messages</h2><a class="text-link" href="{{ url_for('inbound_email_inbox') }}">View inbox {{ icon('arrow') }}</a></header>
+      {% for message in today_messages %}<a class="message-row" href="{{ url_for('customer_conversation',customer_id=message.customer_id) }}#{{ message.key }}"><span aria-hidden="true">{{ '↓' if message.direction=='Received' else '↑' }}</span><div><strong>{{ message.first_name }} {{ message.last_name }}</strong><small>{{ message.channel }} · {{ message.status }} · {{ message.display_time }}</small></div>{{ icon('chevron') }}</a>
+      {% else %}<div class="mini-activity"><div class="activity-empty">{{ icon('messages') }}<div>No customer messages recorded today.<small>New conversations will appear in your inbox.</small></div></div></div>{% endfor %}
+      <p class="message-note">Latest 12 entries · UK times. Older logs marked “Recorded” do not confirm delivery.</p>
+    </section>
+  </div>
+  <div class="right-column">
+    <section class="panel" aria-labelledby="schedule-heading"><header class="panel-header"><h2 id="schedule-heading">Today’s schedule</h2><span class="calendar-date">{{ icon('calendar') }} {{ dashboard_date }}</span></header><div class="schedule-day"><strong>Appointments</strong><span>{{ dashboard_schedule|length }} remaining</span></div>
+      {% if dashboard_schedule %}<div class="schedule-list">{% set job_group='workspace-jobs' %}{% for job in dashboard_schedule %}{% set is_next_job=loop.first %}{% include '_dashboard_job.html' %}{% endfor %}</div>
+      {% else %}<div class="empty-schedule"><span class="empty-calendar">{{ icon('calendar') }}</span><h3>No appointments booked today</h3><p>New jobs will appear here in appointment-time order.</p><a class="button small" href="{{ url_for('jobs_new') }}">{{ icon('plus') }} Book a job</a></div>{% endif %}
+      {% if dashboard_finished %}<details class="finished-today"><summary>Finished today ({{ dashboard_finished|length }})</summary>{% for job in dashboard_finished %}<p><a href="{{ url_for('job_view',job_id=job.id) }}">{{ job.customer_name }}</a>{% if job.customer_id %} · <a href="{{ url_for('customer_conversation',customer_id=job.customer_id) }}">Messages & history</a>{% endif %}</p>{% endfor %}</details>{% endif %}
+      <div class="schedule-footer">{{ icon('clock') }} All times shown in UK time</div><footer class="panel-footer"><a class="text-link" href="{{ url_for('full_calendar') }}">Open calendar {{ icon('arrow') }}</a><a class="text-link" href="{{ url_for('today_run') }}">Today’s run {{ icon('chevron') }}</a></footer>
+    </section>
+    <section class="revenue" aria-label="Weekly revenue target"><div class="revenue-header">Weekly revenue <span>This week</span></div><div class="revenue-amount">£{{ '{:,.0f}'.format(dashboard_metrics.revenue_week or 0) }} <small>/ £{{ '{:,.0f}'.format(dashboard_metrics.weekly_target or 0) }}</small></div><p class="revenue-label">Recorded invoice value towards your weekly target</p><div class="progress-track" role="progressbar" aria-label="Weekly revenue target" aria-valuenow="{{ dashboard_metrics.weekly_progress }}" aria-valuemin="0" aria-valuemax="100"><div class="progress-fill" style="width:{{ dashboard_metrics.weekly_progress }}%"></div></div><div class="progress-labels"><span>{{ dashboard_metrics.weekly_progress }}% of target</span><span>£{{ '{:,.0f}'.format([0,(dashboard_metrics.weekly_target or 0)-(dashboard_metrics.revenue_week or 0)]|max) }} to go</span></div><div class="revenue-foot"><span>Keep your week in view</span><a class="text-link" href="{{ url_for('business_goals') }}">View overview {{ icon('arrow') }}</a></div></section>
+    {% if not dashboard_quote_ready %}<section class="panel"><header class="panel-header"><h2>Do next</h2>{{ icon('arrow') }}</header><div class="next-task"><div class="eyebrow">{{ dashboard_next.eyebrow }}</div><h3>{{ dashboard_next.title }}</h3><p>{{ dashboard_next.detail }}</p><a class="button small" href="{{ dashboard_next.url }}">{{ dashboard_next.label }} {{ icon('arrow') }}</a></div></section>{% endif %}
+  </div>
+</div>
+{% endblock %}

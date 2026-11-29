@@ -10924,7 +10924,7 @@ def dashboard():
     dashboard_enquiry_progress = dashboard_enquiry_journey()
     current_hour = datetime.now().hour
     dashboard_greeting = "Good morning" if current_hour < 12 else ("Good afternoon" if current_hour < 18 else "Good evening")
-    return render_template("dashboard.html", enquiry_alerts=dashboard_enquiry_alerts(), enquiry_preview_mode=bool(settings()["enquiry_preview_mode"]), today_messages=customer_conversation_rows(today_only=True, limit=12, scheduled_today=True), dashboard_finished=dashboard_finished, stats=stats, dashboard_metrics=dashboard_metrics,
+    return render_template("dashboard_workspace.html", enquiry_alerts=dashboard_enquiry_alerts(), enquiry_preview_mode=bool(settings()["enquiry_preview_mode"]), today_messages=customer_conversation_rows(today_only=True, limit=12, scheduled_today=True), dashboard_finished=dashboard_finished, stats=stats, dashboard_metrics=dashboard_metrics,
                            recent_quotes=quotes, recent_jobs=jobs, recent_invoices=recent_invoices,
                            archive_counts=archive_counts, report_summary=report_summary,
                            invoice_alerts=invoice_alerts, app_settings=settings(),
@@ -11119,7 +11119,8 @@ def enquiry_preview_settings():
 @app.route('/dashboard/enquiry-alerts')
 @login_required
 def dashboard_enquiry_alerts_fragment():
-    response = make_response(render_template('_dashboard_enquiry_alerts.html', enquiry_alerts=dashboard_enquiry_alerts(), enquiry_preview_mode=bool(settings()['enquiry_preview_mode'])))
+    template = '_workspace_enquiries.html' if request.args.get('layout') == 'workspace' else '_dashboard_enquiry_alerts.html'
+    response = make_response(render_template(template, enquiry_alerts=dashboard_enquiry_alerts(), enquiry_preview_mode=bool(settings()['enquiry_preview_mode'])))
     response.headers['Cache-Control'] = 'no-store'
     return response
 

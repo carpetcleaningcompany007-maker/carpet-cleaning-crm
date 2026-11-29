@@ -1,0 +1,11 @@
+{% from '_workspace_icons.html' import icon %}
+{% set visible_enquiries = enquiry_alerts[:5] if enquiry_preview_mode else enquiry_alerts %}
+<div data-latest-enquiry="{{ enquiry_alerts|map(attribute='id')|max if enquiry_alerts else 0 }}" data-enquiry-total="{{ enquiry_alerts|length }}" data-visible-enquiries="{{ visible_enquiries|length }}">
+{% for lead in visible_enquiries %}
+<a class="task-row enquiry-task" data-enquiry-kind="{{ 'issues' if lead.delivery_problem else 'followups' if lead.no_reply_follow_up else 'enquiries' }}" href="{{ url_for('intake_form_view',lead_id=lead.id) }}{% if lead.no_reply_follow_up and not lead.delivery_problem %}#customer-message-approval{% endif %}">
+  <span class="task-icon {{ 'red' if lead.delivery_problem else '' }}">{{ icon('error' if lead.delivery_problem else 'messages') }}</span>
+  <span class="task-copy"><span class="task-name">{{ lead.name or 'New customer' }} <span>· {{ 'Contact issue' if lead.delivery_problem else 'Enquiry' }}</span></span><span class="task-description">{{ lead.dashboard_status_title }} · {{ lead.dashboard_status_detail }}</span></span>
+  <span class="task-end"><span class="status {{ 'red' if lead.delivery_problem else '' }}">{{ 'Needs attention' if lead.delivery_problem else 'Follow up' if lead.no_reply_follow_up else 'Review enquiry' }}</span><span class="row-chevron">{{ icon('chevron') }}</span></span>
+</a>
+{% endfor %}
+</div>

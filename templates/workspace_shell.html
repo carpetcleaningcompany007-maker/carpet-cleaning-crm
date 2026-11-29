@@ -1,0 +1,54 @@
+{% from '_workspace_icons.html' import icon %}
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="csrf-token" content="{{ csrf_token() }}">
+  <title>{% block title %}Today · Carpet Cleaning Business Manager{% endblock %}</title>
+  <link rel="icon" href="{{ url_for('static',filename='site/site-icon-512.png') }}">
+  <link rel="manifest" href="{{ url_for('pwa_manifest') }}">
+  <link rel="apple-touch-icon" href="{{ url_for('static',filename='site/site-icon-512.png') }}">
+  <meta name="theme-color" content="#11283f"><meta name="apple-mobile-web-app-capable" content="yes">
+  <link rel="stylesheet" href="{{ url_for('static',filename='workspace.css',v='live-dashboard-20261129-1') }}">
+  <script src="{{ url_for('static',filename='workspace.js',v='live-dashboard-20261129-1') }}" defer></script>
+  <script src="{{ url_for('static',filename='pwa.js',v='20260926-1') }}" defer></script>
+</head>
+<body class="app-page workspace-page" data-ui-build="live-dashboard-20261129-1">
+  <a class="skip-link" href="#main">Skip to workspace</a>
+  <div class="app-shell">
+    <aside class="sidebar" id="sidebar">
+      <a class="brand" href="{{ url_for('dashboard') }}" aria-label="Carpet Cleaning Business Manager home"><img src="{{ url_for('static',filename='site/carpet-cleaning-manager-logo.png') }}" alt=""><span>Carpet Cleaning<small>BUSINESS MANAGER</small></span></a>
+      <div class="workspace-label"><span class="workspace-mark">CC</span><span>The Carpet Cleaning Company<small>Your business workspace</small></span></div>
+      <div class="nav-label">WORKSPACE</div>
+      <nav aria-label="Main navigation">
+        <a href="{{ url_for('dashboard') }}" class="active" aria-current="page">{{ icon('today') }}<span>Today</span></a>
+        <a href="{{ url_for('intake_forms') }}">{{ icon('inbox') }}<span>Enquiries</span>{% if intake_needs_contact %}<span class="count">{{ intake_needs_contact }}</span>{% endif %}</a>
+        <a href="{{ url_for('customers') }}">{{ icon('users') }}<span>Customers</span></a>
+        <a href="{{ url_for('quotes') }}">{{ icon('quote') }}<span>Quotes</span>{% if dashboard_metrics.quotes_to_send %}<span class="count">{{ dashboard_metrics.quotes_to_send }}</span>{% endif %}</a>
+        <a href="{{ url_for('jobs') }}">{{ icon('jobs') }}<span>Jobs</span></a>
+        <a href="{{ url_for('full_calendar') }}">{{ icon('calendar') }}<span>Calendar</span></a>
+        <a href="{{ url_for('invoices') }}">{{ icon('invoice') }}<span>Invoices</span>{% if workspace_invoice_count %}<span class="count">{{ workspace_invoice_count }}</span>{% endif %}</a>
+        <a href="{{ url_for('customer_messages') }}">{{ icon('messages') }}<span>Messages</span></a>
+        <div class="nav-separator"></div>
+        <a href="{{ url_for('reports') }}">{{ icon('chart') }}<span>Reports</span></a>
+        <a href="{{ url_for('settings_page') }}">{{ icon('settings') }}<span>Settings</span></a>
+      </nav>
+      <details class="workspace-more"><summary>More tools {{ icon('chevrons') }}</summary><div>
+        <a href="{{ url_for('today_run') }}">Today’s run</a><a href="{{ url_for('ai_assistant') }}">AI assistant</a>
+        <a href="{{ url_for('reminders_library') }}">Reminders</a><a href="{{ url_for('workflow') }}">Workflow</a>
+        <a href="{{ url_for('business_goals') }}">Business goals</a><a href="{{ url_for('receipts') }}">Receipts & purchases</a>
+        <a href="{{ url_for('expenses') }}">Expenses</a><a href="{{ url_for('social_studio') }}">Social Post Studio</a>
+        <a href="{{ url_for('send_contact_form') }}">Send customer form</a><a href="{{ url_for('send_contact_form',action_type='review') }}">Send review request</a>
+        <a href="/simple">Switch to simple mode</a>
+      </div></details>
+      <div class="sidebar-bottom"><div class="connection"><span></span> Your business workspace</div><a class="profile" href="{{ url_for('settings_page') }}"><span class="avatar">PN</span><span><strong>Paul Nicholas</strong><small>Business owner</small></span>{{ icon('chevrons') }}</a></div>
+    </aside>
+    <div class="sidebar-scrim" id="sidebar-scrim"></div>
+    <div class="workspace">
+      <header class="topbar"><div class="breadcrumb"><button class="icon-button menu-button" id="menu-button" aria-label="Open navigation" aria-expanded="false" aria-controls="sidebar">{{ icon('menu') }}</button><span class="breadcrumb-company">Workspace</span><span class="slash">/</span><strong>Today</strong></div><div class="top-actions"><a class="search-trigger" id="search-trigger" href="{{ url_for('customers') }}">{{ icon('search') }}<span>Find a customer…</span><kbd>Ctrl K</kbd></a><a class="icon-button notifications-button" href="{{ url_for('notifications') }}" aria-label="Notifications{% if notification_count %}, {{ notification_count }} need attention{% endif %}">{{ icon('bell') }}{% if notification_count %}<i></i>{% endif %}</a><a class="top-avatar" href="{{ url_for('settings_page') }}" aria-label="Paul Nicholas profile">PN</a></div></header>
+      <main id="main" tabindex="-1">{% with messages=get_flashed_messages() %}{% if messages %}<div class="workspace-notices" role="status">{% for message in messages %}<p>{{ message }}<button class="icon-button" data-dismiss-notice aria-label="Dismiss message">{{ icon('close') }}</button></p>{% endfor %}</div>{% endif %}{% endwith %}{% block workspace_content %}{% endblock %}</main>
+      <footer class="workspace-footer"><span>Carpet Cleaning Business Manager</span><span>{{ dashboard_date }} · UK time</span></footer>
+    </div>
+  </div>
+</body>
+</html>
