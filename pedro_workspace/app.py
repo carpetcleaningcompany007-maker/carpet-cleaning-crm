@@ -93,6 +93,23 @@ def create_app(test_config=None):
         with connection() as db:
             rows=[dict(r) for r in db.execute("SELECT * FROM customers WHERE name LIKE ? OR email LIKE ? OR phone LIKE ? OR notes LIKE ? ORDER BY name COLLATE NOCASE",tuple('%'+query+'%' for _ in range(4)))]
         return render_template('customers.html', rows=rows,query=query)
+    @app.get('/jobs')
+    @login_required
+    def jobs():
+        query=request.args.get('q','').strip()[:200]
+        with connection() as db:
+            rows=[dict(r) for r in db.execute("SELECT * FROM customers WHERE status IN ('Booked','Completed') AND (name LIKE ? OR email LIKE ? OR phone LIKE ? OR notes LIKE ?) ORDER BY CASE status WHEN 'Booked' THEN 0 ELSE 1 END, name COLLATE NOCASE",tuple('%'+query+'%' for _ in range(4)))]
+        return render_template('jobs.html',rows=rows,query=query)
+    @app.post('/customers/<int:customer_id>/mark-job')
+    @login_required
+    def mark_job(customer_id):
+        status=request.form.get('status','')
+        if status not in ('Booked','Completed'): abort(400)
+        with connection() as db:
+            result=db.execute('UPDATE customers SET status=? WHERE id=?',(status,customer_id))
+            if not result.rowcount: abort(404)
+        flash('Marked as '+status.lower()+'. The enquiry is still in your enquiry library.')
+        return redirect(url_for('customers'))
     @app.route('/customers/<int:customer_id>',methods=['GET','POST'])
     @login_required
     def customer_detail(customer_id):
