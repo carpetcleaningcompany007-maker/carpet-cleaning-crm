@@ -99,7 +99,7 @@ def register_documents(app, connection, login_required, send_message, email_html
         story=[Paragraph(label.upper(),title),Spacer(1,5*mm)]
         left=para(item['name']+'\n'+item['address'])
         meta=para(label+' date: '+item['document_date']+'\nNumber: '+number+(('\nDue date: '+item['due_date']) if item['due_date'] else '')+(('\nReference: '+item['reference']) if item['reference'] else ''))
-        details=para('\n'.join(x for x in (business['business_name'],business['phone'],business['business_email'],business['website']) if x))
+        details=para('\n'.join(x for x in (business['business_name'],business['address'],business['phone'],business['business_email'],business['website']) if x))
         logo=Image(str(Path(__file__).parent/'static'/'appolo-logo.webp'),width=42*mm,height=10.6*mm)
         logo_box=Table([[logo]],colWidths=[48*mm],style=TableStyle([('BACKGROUND',(0,0),(-1,-1),colors.HexColor('#0b2d54')),('TOPPADDING',(0,0),(-1,-1),4),('BOTTOMPADDING',(0,0),(-1,-1),4)]))
         details=[logo_box,Spacer(1,3*mm),details]

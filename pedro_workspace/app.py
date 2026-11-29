@@ -40,6 +40,8 @@ def create_app(test_config=None):
         CREATE TABLE IF NOT EXISTS message_queue (id INTEGER PRIMARY KEY,booking_id INTEGER NOT NULL,kind TEXT NOT NULL, due_at INTEGER NOT NULL,status TEXT NOT NULL DEFAULT 'pending',error TEXT NOT NULL DEFAULT '', UNIQUE(booking_id,kind));''')
         cols = {r[1] for r in db.execute('PRAGMA table_info(customers)')}
         if 'status' not in cols: db.execute("ALTER TABLE customers ADD COLUMN status TEXT NOT NULL DEFAULT 'Enquiry'")
+        business_cols = {r[1] for r in db.execute('PRAGMA table_info(business_settings)')}
+        if 'address' not in business_cols: db.execute("ALTER TABLE business_settings ADD COLUMN address TEXT NOT NULL DEFAULT ''")
         booking_cols = {r[1] for r in db.execute('PRAGMA table_info(booking_requests)')}
         for field in ('what3words','access_info'):
             if field not in booking_cols: db.execute(f"ALTER TABLE booking_requests ADD COLUMN {field} TEXT NOT NULL DEFAULT ''")
@@ -398,7 +400,7 @@ def create_app(test_config=None):
     @app.route('/business-settings',methods=['GET','POST'])
     @login_required
     def business_settings():
-        fields=['business_name','owner_name','phone','business_email','copy_email','website','review_url']
+        fields=['business_name','owner_name','phone','business_email','copy_email','website','review_url','address']
         if request.method=='POST':
             values={key:request.form.get(key,'').strip()[:300] for key in fields}
             if not values['business_name']: flash('Please enter the business name.'); return redirect(url_for('business_settings'))
