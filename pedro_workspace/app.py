@@ -114,6 +114,11 @@ def create_app(test_config=None):
                 WHERE c.status IN ('Booked','Completed') AND b.appointment_date=? ORDER BY b.appointment_time,c.name COLLATE NOCASE''',(today.isoformat(),))]
         return render_template('home_crm.html',totals=totals,today_jobs=today_jobs,today=today)
 
+    @app.get('/terms-privacy')
+    @login_required
+    def terms_privacy():
+        return render_template('terms_privacy.html')
+
     def review_link():
         from urllib.parse import urlparse
         with connection() as db:
