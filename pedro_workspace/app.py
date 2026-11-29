@@ -228,11 +228,14 @@ def create_app(test_config=None):
         query=request.args.get('q','').strip()[:200]
         source=request.args.get('source','all')
         if source not in ('all','whatconverts','website','other'): source='all'
+        origin_search=''.join(query.lower().split()) in ('whatconverts','transferredfromwhatconverts')
+        text_query='' if origin_search else query
         with connection() as db:
             db.execute('CREATE TABLE IF NOT EXISTS formspree_imports (source_key TEXT PRIMARY KEY, customer_id INTEGER, raw_json TEXT NOT NULL, flag TEXT NOT NULL)')
             rows=[dict(r) for r in db.execute("""SELECT c.*, EXISTS(SELECT 1 FROM whatconverts_leads w WHERE w.customer_id=c.id) AS has_whatconverts,
                 EXISTS(SELECT 1 FROM formspree_imports f WHERE f.customer_id=c.id) AS has_website FROM customers c
-                WHERE (c.name LIKE ? OR c.email LIKE ? OR c.phone LIKE ? OR c.notes LIKE ?) ORDER BY c.name COLLATE NOCASE""",tuple('%'+query+'%' for _ in range(4)))]
+                WHERE (c.name LIKE ? OR c.email LIKE ? OR c.phone LIKE ? OR c.notes LIKE ?) ORDER BY c.name COLLATE NOCASE""",tuple('%'+text_query+'%' for _ in range(4)))]
+        if origin_search: rows=[r for r in rows if r['has_whatconverts']]
         if source=='whatconverts': rows=[r for r in rows if r['has_whatconverts']]
         elif source=='website': rows=[r for r in rows if r['has_website']]
         elif source=='other': rows=[r for r in rows if not r['has_website'] and not r['has_whatconverts']]
