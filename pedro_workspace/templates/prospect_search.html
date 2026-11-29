@@ -1,28 +1,29 @@
 {% extends 'base.html' %}
-{% block title %}Find new customers{% endblock %}
+{% block title %}Business growth{% endblock %}
 {% block content %}
-<section class="leads-hero">
-  <div class="leads-hero-copy"><span class="leads-kicker">{{business.business_name}} · BUSINESS GROWTH</span><h2>Find the right businesses<br>for your next job.</h2><p>Build a list of local businesses that could benefit from your cleaning services.</p><a href="#search-settings" class="leads-hero-link">Set your search preferences <span aria-hidden="true">→</span></a></div>
-  <div class="leads-hero-mark" aria-hidden="true"><span>01</span><strong>Local<br>opportunities.</strong><small>Built around your business</small></div>
-</section>
-<section class="lead-groups" aria-label="Lead categories">
-  <article class="lead-type"><span class="lead-number">01 / DISCOVER</span><h2>Business prospects</h2><p>Explore local hotels, offices, care homes and more within your chosen areas.</p><span class="lead-availability">Search not connected yet</span></article>
-  <article class="lead-type lead-type-highlight"><span class="lead-number">02 / PRIORITISE</span><h2>High-probability leads</h2><p>Keep promising opportunities in a separate list so they are easy to find.</p><span class="lead-availability">Search not connected yet</span></article>
-</section>
-<section class="lead-config panel" id="search-settings">
-  <div class="lead-config-heading"><div><span class="lead-number">YOUR SEARCH</span><h2>Make it work for you.</h2><p>Choose where to look, which businesses interest you and how often to search.</p></div></div>
-  <div class="prospect-status"><strong>Setting up your search</strong><p>Your choices can be saved now. Searching and email delivery are not connected yet.</p></div>
-  {% with messages = get_flashed_messages() %}{% for message in messages %}<p class="note">{{message}}</p>{% endfor %}{% endwith %}
-  <form method="post" class="prospect-form">
-    <input type="hidden" name="csrf" value="{{csrf_token}}">
-    <label>Where should we look?<input name="area" value="{{preferences.area}}" required maxlength="200" placeholder="Oxford, Banbury and surrounding areas"><small>Enter a town, county or a few areas.</small></label>
-    <label>Which businesses?<textarea name="business_types" rows="4" maxlength="400" required placeholder="Hotels, pubs, care homes, offices">{{preferences.business_types}}</textarea><small>Add or remove any types to suit your work.</small></label>
-    <div class="lead-setting-grid">
-      <label>How often?<select name="frequency">{% for value,label in [('daily','Every day'),('weekdays','Every weekday'),('weekly','Once a week'),('monthly','Once a month')] %}<option value="{{value}}" {% if preferences.frequency == value %}selected{% endif %}>{{label}}</option>{% endfor %}</select></label>
-      <label>Businesses to find per search<input type="number" name="search_limit" min="1" max="100" required value="{{preferences.search_limit}}"><small>For example, 10 means up to 10 potential businesses each time.</small></label>
-      <label>Emails to send per search<input type="number" name="email_limit" min="0" max="100" required value="{{preferences.email_limit}}"><small>For example, 5 means up to 5 introductory emails in total each time. Enter 0 for none.</small></label>
+<div class="growth-page">
+  <div class="growth-heading"><div><span class="growth-eyebrow">{{business.business_name}} · COMMERCIAL OPPORTUNITIES</span><h2>Find the right customers.</h2><p>Targeted sales techniques help identify high-probability leads in the areas you choose.</p></div><a class="growth-secondary" href="#search-settings">Search settings <span aria-hidden="true">↗</span></a></div>
+  <div class="growth-notice"><span class="growth-notice-dot"></span><p><strong>Getting your account ready</strong><br>Search, email sending and inbox checking are not connected yet. Your preferences can be saved below.</p></div>
+  <section class="growth-performance" aria-labelledby="performance-heading"><div class="growth-section-head"><div><span class="growth-eyebrow">YOUR RESULTS</span><h2 id="performance-heading">Performance overview</h2><p>See what your outreach is achieving, all in one place.</p></div><span class="growth-badge">Awaiting connection</span></div>
+    <div class="growth-metrics">
+      <article><span>Emails sent</span><strong>—</strong><small>Outreach emails</small></article>
+      <article><span>Replies received</span><strong>—</strong><small>From your outreach</small></article>
+      <article><span>Response rate</span><strong>—</strong><small>Replies ÷ emails sent</small></article>
+      <article><span>Job value</span><strong>—</strong><small>Value of linked jobs</small></article>
     </div>
-    <button>Save search preferences</button>
-  </form>
-</section>
+    <div class="growth-chart"><div class="growth-chart-title"><div><h3>Outreach activity</h3><p>Emails, replies and booked jobs</p></div><span>All time</span></div><div class="growth-empty-chart" role="img" aria-label="No outreach data available yet"><div class="growth-chart-message"><strong>Your results will appear here</strong><span>Connect the search and email service to start tracking activity.</span></div></div><div class="growth-chart-labels"><span>Emails sent</span><span>Replies</span><span>Booked jobs</span></div></div>
+    <div class="growth-inbox"><div><strong>Customer replies</strong><p>Check for replies to your introductions in one place.</p></div><button type="button" disabled aria-describedby="inbox-hint">Check for replies</button></div><p id="inbox-hint" class="growth-hint">Inbox checking will be available once Felix’s email is connected.</p>
+  </section>
+  <section class="growth-leads" aria-label="Lead categories"><article><span class="growth-card-icon">01</span><div><h3>Business prospects</h3><p>Discover businesses in your chosen areas.</p><span>Available after setup</span></div></article><article><span class="growth-card-icon warm">02</span><div><h3>High-probability leads</h3><p>Focus on the most promising opportunities.</p><span>Available after setup</span></div></article></section>
+  <section class="growth-config" id="search-settings"><div class="growth-section-head"><div><span class="growth-eyebrow">YOUR SEARCH</span><h2>Choose your focus</h2><p>Select where and how often you would like to find businesses.</p></div></div>
+    {% with messages = get_flashed_messages() %}{% for message in messages %}<p class="note">{{message}}</p>{% endfor %}{% endwith %}
+    <form method="post" class="growth-form"><input type="hidden" name="csrf" value="{{csrf_token}}">
+      <label>Areas to search<input name="area" value="{{preferences.area}}" required maxlength="200" placeholder="Oxford, Banbury and surrounding areas"><small>Enter one or more towns, areas or counties.</small></label>
+      <label>Types of business<textarea name="business_types" rows="3" maxlength="400" required>{{preferences.business_types}}</textarea><small>Add or remove any types of business.</small></label>
+      <div class="growth-fields"><label>Search frequency<select name="frequency">{% for value,label in [('daily','Every day'),('weekdays','Every weekday'),('weekly','Once a week'),('monthly','Once a month')] %}<option value="{{value}}" {% if preferences.frequency == value %}selected{% endif %}>{{label}}</option>{% endfor %}</select><small>How often to look for new businesses.</small></label><label>Businesses per search<input type="number" name="search_limit" min="1" max="100" required value="{{preferences.search_limit}}"><small>Maximum potential businesses found each time.</small></label><label>Emails per search<input type="number" name="email_limit" min="0" max="100" required value="{{preferences.email_limit}}"><small>Maximum emails in total each time. Use 0 for none.</small></label></div>
+      <button class="growth-primary">Save preferences</button>
+    </form>
+  </section>
+  <section class="growth-email"><div class="growth-section-head"><div><span class="growth-eyebrow">A PERSONAL INTRODUCTION</span><h2>Example outreach email</h2><p>A sample of how Felix could introduce his business to a potential customer.</p></div></div><details class="growth-email-details"><summary><span>Preview the complete email</span><span aria-hidden="true">＋</span></summary><div class="growth-mail"><div class="growth-mail-meta"><span>Subject</span><strong>Specialist carpet and upholstery cleaning for your business</strong></div><div class="growth-mail-brand"><strong>{{business.business_name}}</strong><span>Specialist carpet · upholstery · suitable hard-floor cleaning</span></div><div class="growth-mail-body"><p>Dear Management Team,</p><p>I’m {{business.owner_name or 'Felix'}} from {{business.business_name}}. We provide specialist carpet, upholstery and suitable hard-floor cleaning across the local area.</p><p>I wanted to introduce our services to your business. We can assess your carpets and upholstered seating and discuss a one-off deep clean or planned maintenance around your opening times.</p><p>We’ll agree the most suitable cleaning method and drying time after assessing the materials and their condition.</p><p>Would a short chat or a visit be useful? I’d be happy to look at the areas you have in mind and provide a quotation with no obligation.</p><p>If someone else manages your cleaning and maintenance, I’d appreciate you passing this on.</p><p class="growth-optout">If you’d prefer not to receive further introductions, please reply and let us know.</p><p>Kind regards,<br><strong>{{business.owner_name or 'Felix'}}</strong><br>{{business.business_name}}{% if business.phone %}<br>{{business.phone}}{% endif %}{% if business.business_email %}<br>{{business.business_email}}{% endif %}{% if business.website %}<br>{{business.website}}{% endif %}</p></div></div></details><p class="growth-hint">Example only. No email has been sent.</p></section>
+</div>
 {% endblock %}

@@ -55,7 +55,7 @@ class DocumentsTest(unittest.TestCase):
                 self.assertEqual(db.execute('SELECT owner_name FROM business_settings').fetchone()[0],'Felix')
             self.assertEqual(row,('Oxford, Banbury','weekdays',8,3,1,1))
             page=client.get('/pedro/prospect-search')
-            self.assertIn(b'Searching and email delivery are not connected yet',page.data)
+            self.assertIn(b'Search, email sending and inbox checking are not connected yet',page.data);self.assertIn(b'Example outreach email',page.data);self.assertIn(b'Check for replies',page.data)
             client.post('/pedro/prospect-search',data=dict(form,search_limit='-1'))
             with closing(sqlite3.connect(db_path)) as db:
                 self.assertEqual(db.execute('SELECT search_limit FROM prospect_preferences').fetchone()[0],8)
