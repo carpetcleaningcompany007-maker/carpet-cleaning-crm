@@ -40,6 +40,15 @@ def create_app(test_config=None):
         CREATE TABLE IF NOT EXISTS message_queue (id INTEGER PRIMARY KEY,booking_id INTEGER NOT NULL,kind TEXT NOT NULL, due_at INTEGER NOT NULL,status TEXT NOT NULL DEFAULT 'pending',error TEXT NOT NULL DEFAULT '', UNIQUE(booking_id,kind));''')
         cols = {r[1] for r in db.execute('PRAGMA table_info(customers)')}
         if 'status' not in cols: db.execute("ALTER TABLE customers ADD COLUMN status TEXT NOT NULL DEFAULT 'Enquiry'")
+        booking_cols = {r[1] for r in db.execute('PRAGMA table_info(booking_requests)')}
+        for field in ('what3words','access_info'):
+            if field not in booking_cols: db.execute(f"ALTER TABLE booking_requests ADD COLUMN {field} TEXT NOT NULL DEFAULT ''")
+        db.executescript('''CREATE TABLE IF NOT EXISTS documents (id INTEGER PRIMARY KEY, kind TEXT NOT NULL CHECK(kind IN ('quote','invoice')), customer_id INTEGER NOT NULL, document_date TEXT NOT NULL, due_date TEXT NOT NULL DEFAULT '', reference TEXT NOT NULL DEFAULT '', address TEXT NOT NULL DEFAULT '', notes TEXT NOT NULL DEFAULT '', lines_json TEXT NOT NULL, total_pence INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL);''')
+        document_cols = {r[1] for r in db.execute('PRAGMA table_info(documents)')}
+        if 'status' not in document_cols: db.execute("ALTER TABLE documents ADD COLUMN status TEXT NOT NULL DEFAULT 'Draft'")
+        if 'pdf_snapshot' not in document_cols: db.execute('ALTER TABLE documents ADD COLUMN pdf_snapshot BLOB')
+        for field in ('sent_recipient','sent_subject','sent_body','sent_html'):
+            if field not in document_cols: db.execute(f"ALTER TABLE documents ADD COLUMN {field} TEXT NOT NULL DEFAULT ''")
         db.commit()
     @contextmanager
     def connection():
@@ -138,7 +147,7 @@ def create_app(test_config=None):
                 if not name: abort(400)
                 db.execute('UPDATE customers SET name=?,email=?,phone=?,notes=?,status=? WHERE id=?',(name,email,phone,request.form.get('notes','')[:8000],status,customer_id))
                 return redirect(url_for('customer_detail',customer_id=customer_id))
-            bookings=[dict(r) for r in db.execute('SELECT id,appointment_date,appointment_time,submitted_at,form_email_status FROM booking_requests WHERE customer_id=? ORDER BY id DESC LIMIT 5',(customer_id,))]
+            bookings=[dict(r) for r in db.execute('SELECT id,appointment_date,appointment_time,submitted_at,form_email_status,address,postcode,what3words,access_info FROM booking_requests WHERE customer_id=? ORDER BY id DESC LIMIT 5',(customer_id,))]
             for booking in bookings:
                 booking['messages']=[dict(m) for m in db.execute('SELECT kind,status,error FROM message_queue WHERE booking_id=? ORDER BY id',(booking['id'],))]
         return render_template('customer_detail.html',customer=dict(row),bookings=bookings)
@@ -171,10 +180,40 @@ def create_app(test_config=None):
         flash('Appointment saved. No email was sent; tell the customer separately if the time changed.')
         return redirect(url_for('customer_detail',customer_id=customer_id))
 
-    def send_message(recipient,subject,body,business,copy=False):
+    def email_html(body,business):
+        # Shared by delivery and preview, so customers see the same layout.
+        parts=[]
+        for block in body.split('\n\n'):
+            if re.fullmatch(r'https?://[^\s]+',block):
+                url=html.escape(block,quote=True)
+                parts.append(f'<p style="margin:24px 0"><a href="{url}" style="display:inline-block;background:#167c70;color:white;text-decoration:none;padding:14px 24px;border-radius:8px;font-weight:bold">Complete your contact details</a></p>')
+            else:
+                safe=html.escape(block).replace('\n','<br>')
+                safe=re.sub(r'(https?://[^\s<]+)',r'<a href="\1">\1</a>',safe)
+                parts.append(f'<p style="line-height:1.6">{safe}</p>')
+        brand=html.escape(business['business_name'])
+        logo='https://carpet-cleaning-crm.onrender.com/pedro/static/appolo-logo.webp'
+        return '<!doctype html><html><body style="margin:0;background:#eef6ff;padding:20px;font-family:Arial,sans-serif;color:#1d2c44"><div style="max-width:620px;margin:auto;background:white;border-radius:14px;overflow:hidden"><header style="text-align:center;background:#0b2d54;padding:18px"><img src="'+logo+'" alt="'+brand+'" style="width:180px;max-width:100%;height:auto"></header><main style="padding:24px">'+''.join(parts)+'</main></div></body></html>'
+
+    def form_email_body(customer,business,appointment,link):
+        return f"Hi {customer['name']},\n\nPlease fill in your contact and address details for your appointment with {business['business_name']} on {appointment:%d %B %Y} at {appointment:%H:%M}:\n\n{link}\n\nOnce you submit the form, your booking will be confirmed.\n\nThank you,\n{business['owner_name']}\n{business['business_name']}"
+
+    def confirmation_body(item,business):
+        date=datetime.strptime(item['appointment_date'],'%Y-%m-%d').strftime('%d %B %Y')
+        return (f"Hi {item['name']},\n\nThank you for sending your details. You are booked in with {business['business_name']}.\n\nDate: {date}\nArrival: {item['appointment_time']}\nAddress: {item['address']}, {item['postcode']}\n\nBefore we arrive, please save parking close to the entrance, clear small items and move any small furniture you would like cleaned underneath. Please keep pets away from the working area.\n\nIf anything changes, please get in touch. We look forward to seeing you.\n\nThank you,\n{business['owner_name']}\n{business['business_name']}")
+
+    def confirmation_html(item,business):
+        esc=lambda value: html.escape(str(value or ''))
+        when=datetime.strptime(item['appointment_date'],'%Y-%m-%d').strftime('%d %B %Y')
+        brand=esc(business['business_name']); name=esc(item['name']); time_text=esc(item['appointment_time'])
+        address=esc(', '.join(part for part in (item['address'],item['postcode']) if part))
+        logo='https://carpet-cleaning-crm.onrender.com/pedro/static/appolo-logo.webp'
+        return f'''<!doctype html><html><body style="margin:0;background:#edf5f2;font-family:Arial,sans-serif;color:#132b44;padding:20px"><div style="max-width:640px;margin:auto;background:white;border-radius:18px;overflow:hidden"><header style="background:#0b2d54;text-align:center;padding:22px"><img src="{logo}" alt="{brand}" style="width:180px;max-width:100%;height:auto"></header><div style="padding:28px"><div style="color:#177c70;font-size:12px;font-weight:bold;letter-spacing:1px">BOOKING CONFIRMED</div><h1 style="font-size:27px;line-height:1.2">{name}, your clean is booked in.</h1><p>Thank you for choosing {brand}. We look forward to seeing you.</p><table style="width:100%;background:#f1f7f6;border-collapse:collapse;border-radius:10px"><tr><td style="padding:16px"><strong>Date</strong><br>{esc(when)}</td><td style="padding:16px"><strong>Arrival</strong><br>{time_text}</td></tr></table><p><strong>Address</strong><br>{address or 'Please contact us to confirm the address.'}</p><h2 style="font-size:19px">Before we arrive</h2><ol style="line-height:1.8"><li>Please save parking close to the entrance.</li><li>Clear small items, toys and breakables.</li><li>Move small furniture you would like cleaned underneath.</li><li>Please keep pets away from the working area.</li></ol><p>If anything changes, please get in touch.</p><p>Thank you,<br>{esc(business['owner_name'])}<br>{brand}</p></div></div></body></html>'''
+
+    def send_message(recipient,subject,body,business,copy=False,attachment=None,html_override=None):
         # Use the existing mail account; replies go to Pedro, never pretend his address is the sender.
         if app.config.get('MAIL_SENDER'):
-            return app.config['MAIL_SENDER'](recipient,subject,body,business,copy)
+            return app.config['MAIL_SENDER'](recipient,subject,body,business,copy,attachment,html_override) if html_override else (app.config['MAIL_SENDER'](recipient,subject,body,business,copy,attachment) if attachment else app.config['MAIL_SENDER'](recipient,subject,body,business,copy))
         sender=os.environ.get('SMTP_FROM') or os.environ.get('SMTP_USER','')
         user=os.environ.get('SMTP_USER',''); password=os.environ.get('SMTP_PASSWORD','').replace(' ','')
         if not sender or not user or not password or not business['business_email']:
@@ -186,18 +225,9 @@ def create_app(test_config=None):
             for value in (business['business_email'],business['copy_email']):
                 if value and value.lower() not in [r.lower() for r in recipients]: recipients.append(value)
         mail.set_content(body)
-        # Keep links concise and visible on phones while preserving a plain-text alternative.
-        parts=[]
-        for block in body.split('\n\n'):
-            if re.fullmatch(r'https?://[^\s]+',block):
-                url=html.escape(block,quote=True)
-                parts.append(f'<p style="margin:24px 0"><a href="{url}" style="display:inline-block;background:#167c70;color:white;text-decoration:none;padding:14px 20px;border-radius:8px;font-weight:bold">Open customer form</a></p>')
-            else:
-                safe=html.escape(block).replace('\n','<br>')
-                safe=re.sub(r'(https?://[^\s<]+)',r'<a href="\1">\1</a>',safe)
-                parts.append(f'<p style="line-height:1.6">{safe}</p>')
-        brand=html.escape(business['business_name'])
-        mail.add_alternative('<!doctype html><html><body style="background:#f3f6fa;padding:20px;font-family:Arial,sans-serif;color:#1d2c44"><div style="max-width:600px;margin:auto;background:white;border-radius:14px;padding:28px"><div style="color:#167c70;font-weight:bold">'+brand+'</div>'+''.join(parts)+'</div></body></html>',subtype='html')
+        mail.add_alternative(html_override or email_html(body,business),subtype='html')
+        if attachment:
+            mail.add_attachment(attachment[1],maintype='application',subtype='pdf',filename=attachment[0])
         host=os.environ.get('SMTP_HOST','smtp.gmail.com'); port=int(os.environ.get('SMTP_PORT','465'))
         if port==465:
             with smtplib.SMTP_SSL(host,port,context=ssl.create_default_context(),timeout=20) as smtp:
@@ -207,6 +237,42 @@ def create_app(test_config=None):
             with smtplib.SMTP(host,port,timeout=20) as smtp:
                 smtp.starttls(context=ssl.create_default_context()); smtp.login(user,password); refused=smtp.send_message(mail,from_addr=sender,to_addrs=recipients)
                 if refused: raise RuntimeError("Some recipients were refused")
+
+    @app.post('/customers/<int:customer_id>/preview-form-email')
+    @login_required
+    def preview_form_email(customer_id):
+        try:
+            appointment=datetime.strptime(request.form.get('date','')+' '+request.form.get('time',''),'%Y-%m-%d %H:%M').replace(tzinfo=ZoneInfo('Europe/London'))
+            if appointment <= datetime.now(ZoneInfo('Europe/London')): raise ValueError()
+        except ValueError:
+            flash('Please enter a future appointment date and time.'); return redirect(url_for('customer_detail',customer_id=customer_id))
+        with connection() as db:
+            customer=db.execute('SELECT * FROM customers WHERE id=?',(customer_id,)).fetchone()
+            business=dict(db.execute('SELECT * FROM business_settings WHERE id=1').fetchone())
+        if not customer: abort(404)
+        preview_url='https://carpet-cleaning-crm.onrender.com'+url_for('customer_form_preview',customer_id=customer_id,date=appointment.strftime('%Y-%m-%d'),time=appointment.strftime('%H:%M'))
+        body=form_email_body(customer,business,appointment,preview_url)
+        return render_template('email_preview.html',subject='Please confirm your booking details',recipient=customer['email'],email=email_html(body,business),customer=dict(customer),appointment=appointment,kind='form')
+
+    @app.get('/customers/<int:customer_id>/preview-customer-form')
+    @login_required
+    def customer_form_preview(customer_id):
+        with connection() as db:
+            customer=db.execute('SELECT * FROM customers WHERE id=?',(customer_id,)).fetchone()
+        if not customer: abort(404)
+        booking=dict(customer);booking['appointment_date']=request.args.get('date','Preview date');booking['appointment_time']=request.args.get('time','Preview time')
+        return render_template('public_booking.html',booking=booking,preview=True)
+
+    @app.get('/customers/<int:customer_id>/preview-confirmation')
+    @login_required
+    def preview_confirmation(customer_id):
+        with connection() as db:
+            row=db.execute('SELECT b.*,c.name,c.email FROM booking_requests b JOIN customers c ON c.id=b.customer_id WHERE c.id=? AND b.submitted_at IS NOT NULL ORDER BY b.id DESC LIMIT 1',(customer_id,)).fetchone()
+            business=dict(db.execute('SELECT * FROM business_settings WHERE id=1').fetchone())
+        if not row:
+            flash('Save an appointment first to preview the confirmation.'); return redirect(url_for('customer_detail',customer_id=customer_id))
+        body=confirmation_body(row,business)
+        return render_template('email_preview.html',subject='Your cleaning appointment is confirmed',recipient=row['email'],email=confirmation_html(row,business),customer=dict(row),kind='confirmation')
 
     @app.post('/customers/<int:customer_id>/send-form')
     @login_required
@@ -228,7 +294,7 @@ def create_app(test_config=None):
             row=db.execute('INSERT INTO booking_requests(customer_id,token_hash,appointment_date,appointment_time,expires_at,created_at) VALUES(?,?,?,?,?,?)',(customer_id,digest,appointment.strftime('%Y-%m-%d'),appointment.strftime('%H:%M'),min(now+30*86400,int(appointment.timestamp())),now))
             booking_id=row.lastrowid
         link='https://carpet-cleaning-crm.onrender.com'+url_for('public_booking',token=token)
-        body=f"Hi {c['name']},\n\nPlease fill in your contact and address details for your appointment with {b['business_name']} on {appointment:%d %B %Y} at {appointment:%H:%M}:\n\n{link}\n\nOnce you submit the form, your booking will be confirmed.\n\nThank you,\n{b['owner_name']}\n{b['business_name']}"
+        body=form_email_body(c,b,appointment,link)
         try:
             send_message(c['email'],'Please confirm your booking details',body,b,copy=True)
         except Exception:
@@ -250,10 +316,10 @@ def create_app(test_config=None):
             if row['submitted_at']: return render_template('public_booking.html',done=True,booking=dict(row))
             if request.method=='POST':
                 name=request.form.get('name','').strip()[:200]; email=request.form.get('email','').strip()[:200]
-                phone=request.form.get('phone','').strip()[:100]; address=request.form.get('address','').strip()[:500]; postcode=request.form.get('postcode','').strip()[:30]
+                phone=request.form.get('phone','').strip()[:100]; address=request.form.get('address','').strip()[:500]; postcode=request.form.get('postcode','').strip()[:30]; what3words=request.form.get('what3words','').strip()[:200]; access_info=request.form.get('access_info','').strip()[:2000]
                 if not all([name,email,phone,address,postcode]) or '@' not in email:
                     return render_template('public_booking.html',booking=dict(row),error='Please complete all the fields.'),400
-                updated=db.execute('UPDATE booking_requests SET submitted_at=?,address=?,postcode=? WHERE id=? AND submitted_at IS NULL AND expires_at>=?',(now,address,postcode,row['id'],now))
+                updated=db.execute('UPDATE booking_requests SET submitted_at=?,address=?,postcode=?,what3words=?,access_info=? WHERE id=? AND submitted_at IS NULL AND expires_at>=?',(now,address,postcode,what3words,access_info,row['id'],now))
                 if updated.rowcount:
                     db.execute("UPDATE customers SET name=?,email=?,phone=?,status='Booked' WHERE id=?",(name,email,phone,row['customer_id']))
                     appointment=datetime.strptime(row['appointment_date']+' '+row['appointment_time'],'%Y-%m-%d %H:%M').replace(tzinfo=ZoneInfo('Europe/London'))
@@ -310,12 +376,12 @@ def create_app(test_config=None):
             date=datetime.strptime(item['appointment_date'],'%Y-%m-%d').strftime('%d %B %Y')
             if item['kind']=='confirmation':
                 subject='Your cleaning appointment is confirmed'
-                body=(f"Hi {item['name']},\n\nThank you for sending your details. You are booked in with {business['business_name']}.\n\nDate: {date}\nArrival: {item['appointment_time']}\nAddress: {item['address']}, {item['postcode']}\n\nBefore we arrive, please save parking close to the entrance, clear small items and move any small furniture you would like cleaned underneath. Please keep pets away from the working area.\n\nIf anything changes, please get in touch. We look forward to seeing you.\n\nThank you,\n{business['owner_name']}\n{business['business_name']}")
+                body=confirmation_body(item,business)
             else:
                 subject='Thank you for choosing '+business['business_name']
                 body=(f"Hi {item['name']},\n\nThank you for choosing {business['business_name']}. We hope you are happy with your clean.\n\nIf you have a moment, we would really appreciate a Google review: {business['review_url']}\n\nThank you,\n{business['owner_name']}\n{business['business_name']}")
             try:
-                send_message(item['email'],subject,body,business,copy=True)
+                send_message(item['email'],subject,body,business,copy=True,html_override=confirmation_html(item,business) if item['kind']=='confirmation' else None)
             except Exception:
                 with connection() as db: db.execute("UPDATE message_queue SET status='failed',error='Delivery failed; check email setup' WHERE id=?",(item['id'],))
             else:
@@ -341,4 +407,6 @@ def create_app(test_config=None):
             flash('Business details saved.')
             return redirect(url_for('business_settings'))
         return render_template('business_settings.html')
+    from .documents import register_documents
+    register_documents(app, connection, login_required, send_message, email_html)
     return app
