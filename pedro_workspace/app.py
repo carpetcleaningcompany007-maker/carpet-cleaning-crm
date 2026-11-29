@@ -86,7 +86,10 @@ def create_app(test_config=None):
     def logout(): session.clear(); return redirect(url_for('login'))
     @app.get('/')
     @login_required
-    def dashboard(): return render_template('home_crm.html')
+    def dashboard():
+        with connection() as db:
+            totals=dict(db.execute("SELECT COUNT(*) AS enquiries, COALESCE(SUM(status='Booked'),0) AS booked, COALESCE(SUM(status='Completed'),0) AS completed FROM customers").fetchone())
+        return render_template('home_crm.html',totals=totals)
     @app.route('/customers', methods=['GET','POST'])
     @login_required
     def customers():
