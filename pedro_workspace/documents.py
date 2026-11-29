@@ -120,7 +120,22 @@ def register_documents(app, connection, login_required, send_message, email_html
         return stream.getvalue()
 
     def email_body(item,kind,business):
+        if kind == 'invoice':
+            name = item['name'].strip().split()[0] if item['name'].strip() else 'there'
+            number = 'INV-' + str(item['id']).zfill(4)
+            due = (' Payment is due by ' + datetime.strptime(item['due_date'], '%Y-%m-%d').strftime('%d %B %Y') + '.') if item['due_date'] else ''
+            footer = '\n'.join(x for x in (business['owner_name'], business['business_name'], business['phone'], business['business_email'], business['website']) if x)
+            return (f"Hi {name},\n\nThank you for choosing {business['business_name']}.\n\nPlease find your invoice {number} attached. The total is £{item['total_pence']/100:.2f}.{due}\n\nIf you have any questions about your invoice or the cleaning, please get in touch.\n\nKind regards,\n{footer}")
         return (f"Hi {item['name']},\n\nPlease find your {kind} from {business['business_name']} attached.\n\nTotal: £{item['total_pence']/100:.2f}\n\nIf you have any questions, please get in touch.\n\nThank you,\n{business['owner_name']}\n{business['business_name']}")
+
+    def invoice_email_html(item,business,body):
+        esc=lambda value: escape(str(value or ''), {'"':'&quot;', "'":'&#39;'})
+        number='INV-'+str(item['id']).zfill(4)
+        due=('<p style="margin:8px 0;color:#596579">Due '+esc(datetime.strptime(item['due_date'],'%Y-%m-%d').strftime('%d %B %Y'))+'</p>') if item['due_date'] else ''
+        blocks=''.join('<p style="margin:0 0 18px;line-height:1.6">'+esc(part).replace('\n','<br>')+'</p>' for part in body.split('\n\n'))
+        rows=''.join('<tr><td style="padding:12px 0;border-bottom:1px solid #d9dfe5">'+esc(line['description'])+'</td><td style="padding:12px 0;border-bottom:1px solid #d9dfe5;text-align:right">£'+format(line['total_pence']/100,'.2f')+'</td></tr>' for line in item['lines'])
+        logo='https://carpet-cleaning-crm.onrender.com/pedro/static/appolo-skyline-logo.png'
+        return f'''<!doctype html><html><body style="margin:0;background:#f2f3f4;font-family:Arial,sans-serif;color:#1c2d42;padding:20px 12px"><div style="max-width:600px;margin:auto;background:white;border-radius:8px;overflow:hidden"><div style="background:#0b2d54;text-align:center;padding:16px"><img src="{logo}" alt="{esc(business['business_name'])}" style="width:105px;height:auto"></div><div style="padding:28px"><p style="margin:0;color:#556275;font-size:14px">{esc(business['business_name'])}</p><p style="margin:10px 0 0;font-size:30px;font-weight:bold">£{item['total_pence']/100:.2f} <span style="font-size:14px;font-weight:normal">GBP</span></p>{due}<p style="margin:8px 0 26px;color:#596579">Invoice #: {number}</p>{blocks}<p style="color:#596579;font-size:13px">Your invoice PDF is attached to this email.</p><table style="border-collapse:collapse;width:100%;font-size:14px"><tr style="border-bottom:1px solid #8c9bab"><th style="padding:10px 0;text-align:left">Description</th><th style="padding:10px 0;text-align:right">Amount</th></tr>{rows}<tr><td style="padding:14px 0;font-weight:bold">Total</td><td style="padding:14px 0;font-weight:bold;text-align:right">£{item['total_pence']/100:.2f}</td></tr></table></div></div></body></html>'''
 
     @app.get('/documents/<kind>/<int:document_id>/pdf')
     @login_required
@@ -137,7 +152,7 @@ def register_documents(app, connection, login_required, send_message, email_html
         label=kind_label(kind)
         with connection() as db:
             item=find_document(db,kind,document_id);business=dict(db.execute('SELECT * FROM business_settings WHERE id=1').fetchone())
-        default_subject=f'Your {kind} from {business["business_name"]}'
+        default_subject=(f'Your invoice INV-{item["id"]:04d} | {business["business_name"]}' if kind=='invoice' else f'Your {kind} from {business["business_name"]}')
         subject=request.form.get('subject',default_subject).strip()
         body=request.form.get('body',email_body(item,kind,business)).strip()
         action=request.form.get('action','edit')
@@ -146,7 +161,7 @@ def register_documents(app, connection, login_required, send_message, email_html
             return render_template('document_email.html',kind=kind,label=label,document=item,subject=subject,body=body,email=item['sent_html'],mode='sent')
         if not subject or len(subject)>200 or '\n' in subject or '\r' in subject or not body or len(body)>10000:
             flash('Please enter an email subject and message.'); action='edit'
-        rendered=email_html(body,business)
+        rendered=invoice_email_html(item,business,body) if kind=='invoice' else email_html(body,business)
         if request.method=='POST' and action=='send':
             if not item['email'] or not business['business_email'] or not business['copy_email']:
                 flash('Add the customer email, Pedro’s email and Paul’s copy email before sending.')

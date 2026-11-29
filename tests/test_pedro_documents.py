@@ -33,8 +33,10 @@ class DocumentsTest(unittest.TestCase):
             self.assertEqual(sent,[])
             pdf=client.get(document_urls['invoice']+'/pdf');self.assertEqual(pdf.status_code,200);self.assertTrue(pdf.data.startswith(b'%PDF'))
             preview=client.get(document_urls['invoice']+'/email');self.assertEqual(preview.status_code,200);self.assertIn(b'Preview email',preview.data);self.assertEqual(sent,[])
+            self.assertIn(b'Hi Example,',preview.data);self.assertIn(b'invoice INV-0002',preview.data)
             message={'csrf':csrf,'subject':'A personal invoice','body':'Hello Example, here is your cleaning invoice.','action':'preview'}
             response=client.post(document_urls['invoice']+'/email',data=message);self.assertEqual(response.status_code,200);self.assertIn(b'A personal invoice',response.data);self.assertIn(b'here is your cleaning invoice',response.data);self.assertEqual(sent,[])
+            self.assertIn(b'Invoice #: INV-0002',response.data);self.assertIn(b'Carpet clean',response.data);self.assertIn(b'120.00',response.data)
             message['action']='send';response=client.post(document_urls['invoice']+'/email',data=message);self.assertEqual(response.status_code,302);self.assertEqual(sent[0][1],'A personal invoice');self.assertIn('here is your cleaning invoice',sent[0][6])
             self.assertEqual(len(sent),1);self.assertEqual(sent[0][0],'example@example.test');self.assertTrue(sent[0][5][1].startswith(b'%PDF'));self.assertEqual(client.get(document_urls['invoice']+'/pdf').data,sent[0][5][1])
             client.post(document_urls['invoice']+'/email',data=message);self.assertEqual(len(sent),1)
