@@ -2,6 +2,7 @@
 {% block title %}Website &amp; Google Ads Management{% endblock %}
 {% block content %}
 <section class="takeaway"><div><span class="eyebrow">WELCOME BACK</span><h2>Your day, at a glance.</h2><p>Keep enquiries and confirmed work clearly organised.</p></div><a href="{{url_for('customers')}}">Open enquiries →</a></section>
+<section class="panel"><h2>Ask for a Google review</h2><p>Show a customer your review card and let them scan the code on their phone.</p><a class="button" href="{{url_for('review_card')}}">Open review card →</a></section>
 {% if not (business.address and business.phone and business.website and business.business_email and business.copy_email and business.review_url and business.bank_account_name and business.bank_sort_code and business.bank_account_number) %}
 <section class="panel setup-list"><h2>Finish setting up your business</h2><p>These reminders disappear as you add your details.</p>
 {% if not (business.bank_account_name and business.bank_sort_code and business.bank_account_number) %}<p><a href="{{url_for('business_settings')}}#payment-details">Add your bank details →</a><br><small>Show customers how to pay your invoices.</small></p>{% endif %}
@@ -17,7 +18,6 @@
 </section>
 <section class="panel todays-jobs"><div class="today-heading"><div><h2>Today’s jobs</h2><p>{{today.strftime('%A %d %B')}}</p></div><a href="{{url_for('jobs')}}">View all jobs →</a></div>{% if today_jobs %}<ol class="today-list">{% for job in today_jobs %}<li><span class="today-time">{{job.appointment_time}}</span><div><a href="{{url_for('customer_detail',customer_id=job.id)}}">{{job.name}}</a>{% if job.address or job.postcode %}<p>{{job.address}}{% if job.address and job.postcode %}, {% endif %}{{job.postcode}}</p>{% endif %}</div><span class="today-status">{{job.status}}</span></li>{% endfor %}</ol>{% else %}<p class="today-empty">No jobs with an arrival time booked for today.</p>{% endif %}<p class="today-help">Add an appointment date and arrival time on the customer’s record to show it here.</p></section>
 <section class="panel"><h2>High-probability leads</h2><p>Choose where to search and set limits for finding businesses and sending introductions.</p><a class="button" href="{{url_for('prospect_search')}}">Search preferences →</a></section>
-<section class="panel"><h2>Ask for a Google review</h2><p>Show a customer your review card and let them scan the code on their phone.</p><a class="button" href="{{url_for('review_card')}}">Open review card →</a></section>
 <section class="panel"><h2>Customer workflow</h2><p>Open an enquiry to send the customer details form and arrange their booking. Mark jobs as completed when the work is done.</p><a class="button" href="{{url_for('jobs')}}">Open jobs library</a></section>
 <div class="note">Website forms do not sync automatically yet. Imported entries are enquiries, not confirmed jobs.</div>
 {% endblock %}
