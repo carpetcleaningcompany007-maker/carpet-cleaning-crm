@@ -254,7 +254,7 @@ def create_app(test_config=None):
         if not customer: abort(404)
         preview_url='https://carpet-cleaning-crm.onrender.com'+url_for('customer_form_preview',customer_id=customer_id,date=appointment.strftime('%Y-%m-%d'),time=appointment.strftime('%H:%M'))
         body=form_email_body(customer,business,appointment,preview_url)
-        return render_template('email_preview.html',subject='Please confirm your booking details',recipient=customer['email'],email=email_html(body,business),customer=dict(customer),appointment=appointment,kind='form')
+        return render_template('email_preview.html',subject='Please confirm your booking details',recipient=customer['email'],email=email_html(body,business),customer=dict(customer),appointment=appointment,kind='form',form_preview_url=preview_url)
 
     @app.get('/customers/<int:customer_id>/preview-customer-form')
     @login_required
@@ -271,10 +271,14 @@ def create_app(test_config=None):
         with connection() as db:
             row=db.execute('SELECT b.*,c.name,c.email FROM booking_requests b JOIN customers c ON c.id=b.customer_id WHERE c.id=? AND b.submitted_at IS NOT NULL ORDER BY b.id DESC LIMIT 1',(customer_id,)).fetchone()
             business=dict(db.execute('SELECT * FROM business_settings WHERE id=1').fetchone())
+        example=False
         if not row:
-            flash('Save an appointment first to preview the confirmation.'); return redirect(url_for('customer_detail',customer_id=customer_id))
-        body=confirmation_body(row,business)
-        return render_template('email_preview.html',subject='Your cleaning appointment is confirmed',recipient=row['email'],email=confirmation_html(row,business),customer=dict(row),kind='confirmation')
+            with connection() as db:
+                customer=db.execute('SELECT * FROM customers WHERE id=?',(customer_id,)).fetchone()
+            if not customer: abort(404)
+            row={'customer_id':customer_id,'name':customer['name'],'email':customer['email'],'appointment_date':'2027-01-15','appointment_time':'10:00','address':'Example address','postcode':''}
+            example=True
+        return render_template('email_preview.html',subject='Your cleaning appointment is confirmed',recipient=row['email'],email=confirmation_html(row,business),customer=dict(row),kind='confirmation',example=example)
 
     @app.post('/customers/<int:customer_id>/send-form')
     @login_required

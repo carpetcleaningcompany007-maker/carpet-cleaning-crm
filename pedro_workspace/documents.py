@@ -94,6 +94,8 @@ def register_documents(app, connection, login_required, send_message, email_html
     def make_pdf(item,kind,business):
         label=kind_label(kind); stream=io.BytesIO()
         styles=getSampleStyleSheet();normal=styles['BodyText']; title=styles['Title']
+        normal.fontName='Helvetica'; normal.fontSize=9; normal.leading=14; normal.textColor=colors.HexColor('#263c50')
+        title.fontName='Helvetica-Bold'; title.fontSize=24; title.textColor=colors.HexColor('#0b2d54'); title.alignment=0
         def para(value): return Paragraph(escape(str(value or '')).replace('\n','<br/>'),normal)
         number=('Q' if kind=='quote' else 'INV')+'-'+str(item['id']).zfill(4)
         story=[Paragraph(label.upper(),title),Spacer(1,5*mm)]
@@ -108,8 +110,9 @@ def register_documents(app, connection, login_required, send_message, email_html
         for line in item['lines']:
             rows.append([para(line['description']),para(line['quantity']),para('£%.2f'%(line['unit_pence']/100)),para('£%.2f'%(line['total_pence']/100))])
         table=Table(rows,colWidths=[90*mm,17*mm,34*mm,34*mm],repeatRows=1)
-        table.setStyle(TableStyle([('VALIGN',(0,0),(-1,-1),'TOP'),('LINEBELOW',(0,0),(-1,0),0.8,colors.HexColor('#222222')),('LINEBELOW',(0,1),(-1,-1),0.3,colors.HexColor('#d8d8d8')),('TOPPADDING',(0,0),(-1,-1),8),('BOTTOMPADDING',(0,0),(-1,-1),8)]));story.append(table)
-        story.extend([Spacer(1,8*mm),para('TOTAL: £%.2f'%(item['total_pence']/100)),Spacer(1,5*mm)])
+        table.setStyle(TableStyle([('VALIGN',(0,0),(-1,-1),'TOP'),('BACKGROUND',(0,0),(-1,0),colors.HexColor('#e9f3f2')),('LINEBELOW',(0,0),(-1,0),0.8,colors.HexColor('#167c70')),('LINEBELOW',(0,1),(-1,-1),0.3,colors.HexColor('#d8d8d8')),('TOPPADDING',(0,0),(-1,-1),8),('BOTTOMPADDING',(0,0),(-1,-1),8)]));story.append(table)
+        total_table=Table([[para('TOTAL'),para('£%.2f'%(item['total_pence']/100))]],colWidths=[140*mm,35*mm],style=TableStyle([('BACKGROUND',(0,0),(-1,-1),colors.HexColor('#e9f3f2')),('TOPPADDING',(0,0),(-1,-1),12),('BOTTOMPADDING',(0,0),(-1,-1),12)]))
+        story.extend([Spacer(1,8*mm),total_table,Spacer(1,5*mm)])
         if item['notes']:story.extend([para(item['notes']),Spacer(1,5*mm)])
         story.append(para('No VAT has been added.'))
         SimpleDocTemplate(stream,pagesize=A4,leftMargin=17*mm,rightMargin=17*mm,topMargin=18*mm,bottomMargin=18*mm).build(story)
@@ -133,18 +136,27 @@ def register_documents(app, connection, login_required, send_message, email_html
         label=kind_label(kind)
         with connection() as db:
             item=find_document(db,kind,document_id);business=dict(db.execute('SELECT * FROM business_settings WHERE id=1').fetchone())
-        subject=f'Your {kind} from {business["business_name"]}'
-        if request.method=='POST':
+        default_subject=f'Your {kind} from {business["business_name"]}'
+        subject=request.form.get('subject',default_subject).strip()
+        body=request.form.get('body',email_body(item,kind,business)).strip()
+        action=request.form.get('action','edit')
+        if item['sent_recipient']:
+            item['email']=item['sent_recipient']; subject=item['sent_subject']; body=item['sent_body']
+            return render_template('document_email.html',kind=kind,label=label,document=item,subject=subject,body=body,email=item['sent_html'],mode='sent')
+        if not subject or len(subject)>200 or '\n' in subject or '\r' in subject or not body or len(body)>10000:
+            flash('Please enter an email subject and message.'); action='edit'
+        rendered=email_html(body,business)
+        if request.method=='POST' and action=='send':
             if not item['email'] or not business['business_email'] or not business['copy_email']:
-                flash('Add the customer email, Pedro’s email and Paul’s copy email before sending.');return redirect(url_for('document_email',kind=kind,document_id=document_id))
+                flash('Add the customer email, Pedro’s email and Paul’s copy email before sending.')
+                return render_template('document_email.html',kind=kind,label=label,document=item,subject=subject,body=body,email=rendered,mode='preview')
             pdf=make_pdf(item,kind,business)
-            body=email_body(item,kind,business); body_html=email_html(body,business)
             with connection() as db:
-                claim=db.execute("UPDATE documents SET status='Sending',pdf_snapshot=?,sent_recipient=?,sent_subject=?,sent_body=?,sent_html=? WHERE id=? AND kind=? AND status='Draft'",(pdf,item['email'],subject,body,body_html,document_id,kind))
+                claim=db.execute("UPDATE documents SET status='Sending',pdf_snapshot=?,sent_recipient=?,sent_subject=?,sent_body=?,sent_html=? WHERE id=? AND kind=? AND status='Draft'",(pdf,item['email'],subject,body,rendered,document_id,kind))
                 if not claim.rowcount:
                     flash('This document has already been sent or is being processed.');return redirect(url_for('document_preview',kind=kind,document_id=document_id))
             try:
-                send_message(item['email'],subject,body,business,copy=True,attachment=(f'{kind}-{document_id}.pdf',pdf))
+                send_message(item['email'],subject,body,business,copy=True,attachment=(f'{kind}-{document_id}.pdf',pdf),html_override=rendered)
             except Exception:
                 with connection() as db:db.execute("UPDATE documents SET status='Delivery needs checking' WHERE id=?",(document_id,))
                 flash('Delivery could not be confirmed. Check the email account before attempting to send again.')
@@ -152,7 +164,5 @@ def register_documents(app, connection, login_required, send_message, email_html
                 with connection() as db:db.execute("UPDATE documents SET status='Sent' WHERE id=?",(document_id,))
                 flash(label+' email sent.')
             return redirect(url_for('document_preview',kind=kind,document_id=document_id))
-        if item['sent_recipient']:
-            item['email']=item['sent_recipient'];subject=item['sent_subject'];rendered=item['sent_html']
-        else: rendered=email_html(email_body(item,kind,business),business)
-        return render_template('document_email.html',kind=kind,label=label,document=item,subject=subject,email=rendered)
+        mode='preview' if request.method=='POST' and action=='preview' else 'edit'
+        return render_template('document_email.html',kind=kind,label=label,document=item,subject=subject,body=body,email=rendered,mode=mode)
