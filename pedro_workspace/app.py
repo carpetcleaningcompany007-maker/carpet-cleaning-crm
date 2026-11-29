@@ -126,7 +126,27 @@ def create_app(test_config=None):
             counts=dict(db.execute("SELECT COUNT(*) AS customers, COALESCE(SUM(status='Booked'),0) AS booked, COALESCE(SUM(status='Completed'),0) AS completed FROM customers").fetchone())
             counts['whatconverts']=db.execute('SELECT COUNT(*) FROM whatconverts_leads').fetchone()[0]
             counts['website']=db.execute('SELECT COUNT(*) FROM formspree_imports').fetchone()[0]
-        return render_template('performance.html',counts=counts)
+            website_dates=[]
+            for row in db.execute('SELECT raw_json FROM formspree_imports'):
+                try: website_dates.append(str(json.loads(row['raw_json']).get('_date','')))
+                except (ValueError,TypeError,AttributeError): pass
+            whatconverts_dates=[row['lead_date'] for row in db.execute('SELECT lead_date FROM whatconverts_leads')]
+        today=datetime.now(ZoneInfo('Europe/London')).date()
+        month_number=today.year*12+today.month-1
+        months=[]
+        for offset in range(5,-1,-1):
+            number=month_number-offset
+            year,month=divmod(number,12)
+            key=f'{year:04d}-{month+1:02d}'
+            months.append({'key':key,'label':datetime(year,month+1,1).strftime('%b'),
+                           'website':sum(str(d).startswith(key) for d in website_dates),
+                           'whatconverts':sum(str(d).startswith(key) for d in whatconverts_dates)})
+        maximum=max([1]+[max(m['website'],m['whatconverts']) for m in months])
+        for i,m in enumerate(months):
+            m['x']=60+i*112
+            m['website_y']=round(200-160*m['website']/maximum,2)
+            m['whatconverts_y']=round(200-160*m['whatconverts']/maximum,2)
+        return render_template('performance.html',counts=counts,months=months,maximum=maximum)
 
     @app.get('/terms-privacy')
     @login_required
