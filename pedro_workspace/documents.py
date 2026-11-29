@@ -104,7 +104,8 @@ def register_documents(app, connection, login_required, send_message, email_html
         meta=field(label+' date',item['document_date'])+field(label+' number',number)
         if item['due_date']: meta+=field('Due date',item['due_date'])
         if item['reference']: meta+=field('Reference',item['reference'])
-        logo=Image(str(Path(__file__).parent/'static'/'appolo-oxford-logo.png'),width=30*mm,height=30*mm,mask='auto')
+        logo=Image(str(Path(__file__).parent/'static'/'appolo-logo.webp'),width=36*mm,height=9.1*mm,mask='auto')
+        logo=Table([[logo]],colWidths=[40*mm],style=TableStyle([('BACKGROUND',(0,0),(-1,-1),colors.HexColor('#0b2d54')),('LEFTPADDING',(0,0),(-1,-1),5),('RIGHTPADDING',(0,0),(-1,-1),5),('TOPPADDING',(0,0),(-1,-1),5),('BOTTOMPADDING',(0,0),(-1,-1),5)]))
         details=[logo,Spacer(1,2*mm),bold(business['business_name']),para('\n'.join(x for x in (business['address'],business['phone'],business['business_email'],business['website']) if x))]
         story=[Table([[left,meta,details]],colWidths=[65*mm,52*mm,58*mm],style=TableStyle([('VALIGN',(0,0),(-1,-1),'TOP'),('LEFTPADDING',(0,0),(-1,-1),0),('RIGHTPADDING',(0,0),(-1,-1),8)])),Spacer(1,12*mm)]
         rows=[[bold('Description'),bold('Qty'),bold('Unit price'),bold('Total')]]
