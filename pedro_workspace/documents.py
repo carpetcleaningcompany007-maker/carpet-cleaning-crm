@@ -1,5 +1,5 @@
 """Pedro's standalone quote and invoice drafts; no Xero integration."""
-import io, json, time
+import io, json, time, os
 from xml.sax.saxutils import escape
 from datetime import date, datetime
 from zoneinfo import ZoneInfo
@@ -162,17 +162,21 @@ def register_documents(app, connection, login_required, send_message, email_html
         if not subject or len(subject)>200 or '\n' in subject or '\r' in subject or not body or len(body)>10000:
             flash('Please enter an email subject and message.'); action='edit'
         rendered=invoice_email_html(item,business,body) if kind=='invoice' else email_html(body,business)
-        if request.method=='POST' and action=='send':
-            if not item['email'] or not business['business_email'] or not business['copy_email']:
+        if request.method=='POST' and action in ('send','test'):
+            test_only=action=='test' and item['reference']=='SAMPLE ONLY — NO PAYMENT DUE'
+            if action=='test' and not test_only: abort(400)
+            if not item['email'] or (not test_only and (not business['business_email'] or not business['copy_email'])):
                 flash('Add the customer email, Pedro’s email and Paul’s copy email before sending.')
                 return render_template('document_email.html',kind=kind,label=label,document=item,subject=subject,body=body,email=rendered,mode='preview')
+            if test_only and not business['business_email']:
+                business['business_email']=os.environ.get('SMTP_FROM') or os.environ.get('SMTP_USER','')
             pdf=make_pdf(item,kind,business)
             with connection() as db:
                 claim=db.execute("UPDATE documents SET status='Sending',pdf_snapshot=?,sent_recipient=?,sent_subject=?,sent_body=?,sent_html=? WHERE id=? AND kind=? AND status='Draft'",(pdf,item['email'],subject,body,rendered,document_id,kind))
                 if not claim.rowcount:
                     flash('This document has already been sent or is being processed.');return redirect(url_for('document_preview',kind=kind,document_id=document_id))
             try:
-                send_message(item['email'],subject,body,business,copy=True,attachment=(f'{kind}-{document_id}.pdf',pdf),html_override=rendered)
+                send_message(item['email'],subject,body,business,copy=not test_only,attachment=(f'{kind}-{document_id}.pdf',pdf),html_override=rendered)
             except Exception:
                 with connection() as db:db.execute("UPDATE documents SET status='Delivery needs checking' WHERE id=?",(document_id,))
                 flash('Delivery could not be confirmed. Check the email account before attempting to send again.')

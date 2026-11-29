@@ -40,6 +40,15 @@ class DocumentsTest(unittest.TestCase):
             message['action']='send';response=client.post(document_urls['invoice']+'/email',data=message);self.assertEqual(response.status_code,302);self.assertEqual(sent[0][1],'A personal invoice');self.assertIn('here is your cleaning invoice',sent[0][6])
             self.assertEqual(len(sent),1);self.assertEqual(sent[0][0],'example@example.test');self.assertTrue(sent[0][5][1].startswith(b'%PDF'));self.assertEqual(client.get(document_urls['invoice']+'/pdf').data,sent[0][5][1])
             client.post(document_urls['invoice']+'/email',data=message);self.assertEqual(len(sent),1)
+            with closing(sqlite3.connect(str(Path(folder)/'pedro.db'))) as db:
+                db.execute("UPDATE business_settings SET business_email='',copy_email=''");db.commit()
+            sample=client.post('/pedro/documents/invoice/new',data={'csrf':csrf,'customer_id':'1','document_date':'2026-11-29','reference':'SAMPLE ONLY — NO PAYMENT DUE','description':['Test only'],'quantity':['1'],'unit_price':['1']})
+            sample_url=sample.headers['Location']+'/email'
+            sample_message={'csrf':csrf,'subject':'SAMPLE ONLY','body':'No payment is required.','action':'preview'}
+            self.assertIn(b'Send sample to this customer only',client.post(sample_url,data=sample_message).data)
+            sample_message['action']='test';client.post(sample_url,data=sample_message)
+            self.assertEqual(len(sent),2);self.assertFalse(sent[1][4]);self.assertEqual(sent[1][0],'example@example.test')
+            client.post(sample_url,data=sample_message);self.assertEqual(len(sent),2)
             self.assertIn(b'Example',client.get('/pedro/documents/quote').data)
             self.assertIn(b'Example',client.get('/pedro/documents/invoice').data)
 

@@ -7,7 +7,7 @@
   <p><a href="{{url_for('document_pdf',kind=kind,document_id=document.id)}}" target="_blank" rel="noopener">View the {{kind}} PDF</a> that will be attached.</p>
   {% if mode == 'sent' %}<p><strong>Subject:</strong> {{subject}}</p><p>Status: {{document.status}}. This shows the saved email.</p>
   {% elif mode == 'preview' %}<p><strong>Subject:</strong> {{subject}}</p><p>Check the message and attachment below. Nothing has been sent yet.</p>
-    <form method="post"><input type="hidden" name="csrf" value="{{csrf_token}}"><input type="hidden" name="subject" value="{{subject}}"><input type="hidden" name="body" value="{{body}}"><button type="submit" name="action" value="edit">Edit email</button> <button type="submit" name="action" value="send">Send {{kind}} email</button></form>
+    <form method="post"><input type="hidden" name="csrf" value="{{csrf_token}}"><input type="hidden" name="subject" value="{{subject}}"><input type="hidden" name="body" value="{{body}}"><button type="submit" name="action" value="edit">Edit email</button> {% if document.reference == 'SAMPLE ONLY — NO PAYMENT DUE' %}<button type="submit" name="action" value="test">Send sample to this customer only</button>{% else %}<button type="submit" name="action" value="send">Send {{kind}} email</button>{% endif %}</form>
   {% else %}<p>Make this message personal, then preview it before sending.</p>
     <form method="post"><input type="hidden" name="csrf" value="{{csrf_token}}"><label>Subject<input name="subject" maxlength="200" required value="{{subject}}"></label><label>Your message<textarea name="body" rows="12" maxlength="10000" required>{{body}}</textarea></label><button type="submit" name="action" value="preview">Preview email</button></form>
   {% endif %}
