@@ -23,7 +23,7 @@
 .details-simple :focus-visible{outline:3px solid #397b99;outline-offset:3px}
 .details-simple .error{margin:20px 32px 0;padding:12px;background:#fff0ec;border-radius:8px;color:#8e2020}
 .details-simple .preview-note{color:#526675;font-size:13px;line-height:1.6;margin:18px 0 0}
-.details-simple .details-thanks{padding:26px 32px;color:#526675}
+.details-simple .appointment{margin:24px 32px 8px;padding:18px 20px;border:1px solid #d9e6eb;border-radius:14px;background:#f2f8fa}.details-simple .appointment-title{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:#526675;font-weight:700;margin:0 0 7px}.details-simple .appointment p{margin:2px 0;color:#18334b}.details-simple .appointment strong{color:#0c344b}.details-simple .details-thanks{padding:26px 32px;color:#526675}
 @media(max-width:600px){.details-simple{margin:12px 8px;border-radius:18px}.details-simple .details-header{padding:18px 20px 20px}.details-simple .details-logo{width:132px;height:132px;margin:-8px auto 0}.details-simple .field-contact{grid-column:1/-1}.details-simple h1{font-size:28px!important}.details-simple form{padding:4px 22px 24px}.details-simple .details-brand{font-size:11px!important;letter-spacing:.045em}.details-simple .error{margin-inline:22px}}
 </style>
 <main class="details-simple">
@@ -33,6 +33,13 @@
 <h1>Thank you</h1></header><p class="details-thanks">Your details have been saved. They’ll help us prepare for your visit.</p>
 {% else %}
 <h1>Your cleaning visit</h1><p class="details-intro">A few details to help us find you and arrive prepared.</p></header>
+{% if appointment_date %}
+<section class="appointment" aria-label="Appointment details">
+<p class="appointment-title">Your appointment</p>
+<p><strong>Date:</strong> {{ appointment_date or 'To be confirmed' }}</p>
+<p><strong>Time:</strong> {{ appointment_time or 'To be confirmed' }}</p>
+</section>
+{% endif %}
 {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
 <form method="post">
 <input type="hidden" name="details_token" value="{{ details_token }}">

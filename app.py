@@ -20092,7 +20092,8 @@ def booking_form():
             send_contact_form_owner_alerts(lead_id, customer_id)
             return render_template("customer_details_simple.html", biz=settings(), public_mode=True, complete=True)
     response = make_response(render_template("customer_details_simple.html", biz=settings(), public_mode=True,
-        values=values, details_token=token, update_token=update_token, can_submit=bool(customer or lead), error=error, required_contacts=required_contacts))
+        values=values, details_token=token, update_token=update_token, can_submit=bool(customer or lead), error=error, required_contacts=required_contacts,
+        appointment_date=clean_str(request.args.get("preferred_date")), appointment_time=clean_str(request.args.get("preferred_time"))))
     response.headers["Cache-Control"] = "no-store"
     response.headers["Referrer-Policy"] = "no-referrer"
     return response
