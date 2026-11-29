@@ -3,6 +3,7 @@
 {% block content %}
 <div class="performance-page">
   <div class="perf-intro"><div><p class="perf-kicker">APPOLO CLEANING SERVICES</p><h2>Your business performance</h2><p>A clear view of the enquiries and jobs in your workspace.</p></div><span class="perf-period">Last 6 months</span></div>
+  {% include '_performance_navigation.html' %}
   <div class="perf-stats" aria-label="All-time workspace totals">
     <article><span>Customer records</span><strong>{{counts.customers}}</strong><small>All time</small></article>
     <article><span>Website imports</span><strong>{{counts.website}}</strong><small>Formspree records · all time</small></article>

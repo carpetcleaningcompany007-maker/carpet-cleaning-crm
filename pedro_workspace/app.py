@@ -12,6 +12,7 @@ from flask import Flask, abort, flash, redirect, render_template, request, sessi
 from werkzeug.security import check_password_hash, generate_password_hash
 from .import_formspree import import_formspree
 from .import_whatconverts import import_leads
+from .performance_reports import build_reports
 ROOT = Path(__file__).resolve().parent
 
 def create_app(test_config=None):
@@ -147,6 +148,29 @@ def create_app(test_config=None):
             m['website_y']=round(200-160*m['website']/maximum,2)
             m['whatconverts_y']=round(200-160*m['whatconverts']/maximum,2)
         return render_template('performance.html',counts=counts,months=months,maximum=maximum)
+
+    @app.get('/performance/<report>')
+    @login_required
+    def performance_report(report):
+        labels={'channels':'Marketing sources','keywords':'Keywords','pages':'Landing pages','ads':'Google Ads','calls':'Call tracking','handling':'Sales call handling'}
+        if report not in labels: abort(404)
+        period=request.args.get('period','all')
+        origin=request.args.get('origin','all')
+        if period not in ('30','90','180','365','all'): period='all'
+        if origin not in ('all','website','whatconverts'): origin='all'
+        with connection() as db:
+            data=build_reports(db,period,origin,datetime.now(ZoneInfo('Europe/London')).date())
+        records=data['records']
+        if report=='ads':
+            paid=[r for r in records if r['source'].strip().lower()=='google' and r['medium'].strip().lower() in ('cpc','ppc','paid search','paidsearch')]
+            from collections import Counter
+            groups=Counter(r['campaign'] for r in paid)
+        elif report in ('calls','handling'):
+            groups=data['call_status']
+        else:
+            groups=data['groups'][{'channels':'source','keywords':'keyword','pages':'landing'}[report]]
+        rows=sorted(groups.items(),key=lambda item:(-item[1],item[0].lower()))
+        return render_template('performance_report.html',report=report,title=labels[report],labels=labels,period=period,origin=origin,data=data,rows=rows,barmax=max([1]+[v for _,v in rows]),paid_count=len(paid) if report=='ads' else 0)
 
     @app.get('/terms-privacy')
     @login_required
