@@ -19,12 +19,17 @@ def full_crm_mode():
     session.pop('simple_mode', None)
     return redirect(url_for('dashboard'))
 
-# Pedro runs as a separate Flask application and database, only when configured.
-if os.environ.get('PEDRO_WORKSPACE_ENABLED') == '1':
-    from werkzeug.middleware.dispatcher import DispatcherMiddleware
+# Pedro's app is enabled only after a distinct password is configured.
+if os.environ.get('PEDRO_PASSWORD') or os.environ.get('PEDRO_PASSWORD_HASH'):
     try:
+        import hashlib, hmac
+        from werkzeug.middleware.dispatcher import DispatcherMiddleware
         from pedro_workspace.app import create_app as create_pedro_app
-        pedro_app = create_pedro_app()
+        root_secret = os.environ.get('CRM_SECRET_KEY')
+        if not root_secret:
+            raise RuntimeError('Existing CRM secret is not configured')
+        pedro_secret = hmac.new(root_secret.encode(), b'pedro-workspace-session-v1', hashlib.sha256).hexdigest()
+        pedro_app = create_pedro_app({'SECRET_KEY': pedro_secret, 'DATABASE': '/data/pedro/pedro.sqlite3'})
     except Exception:
         app.logger.exception('Pedro workspace could not be started; the primary CRM remains available')
     else:
