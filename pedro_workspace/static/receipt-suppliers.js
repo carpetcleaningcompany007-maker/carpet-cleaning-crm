@@ -10,6 +10,11 @@
   const warning = document.getElementById('receipt-duplicate');
   const checkbox = warning.querySelector('input');
   const link = document.getElementById('receipt-duplicate-link');
+  const receiptFile = document.getElementById('receipt-photo');
+  const receiptFilename = document.getElementById('receipt-filename');
+  receiptFile.addEventListener('change', function () {
+    receiptFilename.textContent = receiptFile.files.length ? receiptFile.files[0].name : 'Photo or PDF · up to 10 MB';
+  });
   let requestNumber = 0, usualNumber = 0, duplicateNumber = 0, timer;
   let categoryChanged = false;
 

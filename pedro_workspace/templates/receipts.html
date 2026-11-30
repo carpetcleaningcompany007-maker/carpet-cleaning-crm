@@ -1,41 +1,54 @@
 {% extends 'base.html' %}
 {% block title %}Receipts &amp; expenses{% endblock %}
+{% block body_class %}receipts-page{% endblock %}
 {% block content %}
 {% with messages = get_flashed_messages() %}{% for message in messages %}<p class="receipt-notice" role="status">{{message}}</p>{% endfor %}{% endwith %}
-<section class="panel receipt-intro">
-  <div><span class="eyebrow">YOUR EXPENSES</span><h2>Keep your receipts together</h2><p>Save a receipt with its details, then download everything when your accountant needs it.</p></div>
-  <div class="receipt-intro-actions"><a class="button" href="{{url_for('export_receipts', q=query, category=selected_category, start=start, end=end, supplier=supplier, month=month, tax_year=tax_year)}}">Download spreadsheet &amp; receipts</a><a href="#receipt-library">Browse saved receipts ↓</a></div>
-</section>
-{% if reminder_due %}<section class="panel receipt-reminder"><div><h2>Time to save a copy</h2><p>It has been around two weeks. Download all receipts and keep the file somewhere safe for your accountant.</p></div><div class="receipt-reminder-actions"><a class="button" href="{{url_for('export_receipts')}}">Download all receipts</a><form method="post" action="{{url_for('receipt_remind_later')}}"><input type="hidden" name="csrf" value="{{csrf_token}}"><button type="submit">Remind me in two weeks</button></form></div></section>{% endif %}
-<section class="panel">
-  <h2>Add a receipt</h2><p class="receipt-help">Take a photo or choose a PDF or image, up to 10 MB. Receipt storage: {{'%.1f'|format(used_mb)}} MB of 200 MB used.</p>
-  <form method="post" enctype="multipart/form-data" class="receipt-form" id="receipt-form" data-duplicate-url="{{url_for('receipt_duplicates')}}" data-usual-url="{{url_for('receipt_supplier_category')}}">
+<section class="receipt-new">
+  <form method="post" enctype="multipart/form-data" class="receipt-form receipt-bill-form" id="receipt-form" data-duplicate-url="{{url_for('receipt_duplicates')}}" data-usual-url="{{url_for('receipt_supplier_category')}}">
     <input type="hidden" name="csrf" value="{{csrf_token}}">
-    <div class="receipt-supplier-field"><label>Supplier<input name="supplier" id="receipt-supplier" list="receipt-supplier-suggestions" maxlength="200" autocomplete="off" value="{{form_data.get('supplier','')}}" placeholder="Start typing or select a supplier" required></label><datalist id="receipt-supplier-suggestions">{% for suggestion in suggestions %}<option value="{{suggestion}}">{% endfor %}</datalist><div class="receipt-supplier-frequent" id="receipt-supplier-frequent" {{'hidden' if not suggestions}}><span>Often used:</span><div id="receipt-supplier-buttons">{% for suggestion in suggestions[:5] %}<button type="button">{{suggestion}}</button>{% endfor %}</div></div><span class="receipt-optional">Suggestions come from previous receipts in this category.</span></div>
-    <label>Receipt date <span class="receipt-optional">Defaults to today · tap to change</span><input type="date" name="expense_date" value="{{form_data.get('expense_date',today)}}" required></label>
-    <label>Category<select name="category" id="receipt-category" data-suppliers-url="{{url_for('receipt_suppliers')}}" required>{% for category in categories %}<option value="{{category}}" {{'selected' if form_data.get('category',default_category)==category}}>{{category_labels.get(category,category)}}</option>{% endfor %}</select><span id="receipt-usual" class="receipt-optional" aria-live="polite"></span></label>
-    <label>Amount paid (£)<input type="number" name="amount" min="0.01" max="10000000" step="0.01" inputmode="decimal" placeholder="0.00" value="{{form_data.get('amount','')}}" required></label>
-    <label class="receipt-wide">What was it for? <span class="receipt-optional">Optional</span><input name="description" maxlength="1000" placeholder="e.g. Carpet cleaning solution" value="{{form_data.get('description','')}}"></label>
-    <label class="receipt-wide">Receipt photo or PDF<input type="file" id="receipt-photo" name="receipt" accept="image/jpeg,image/png,image/webp,image/heic,image/heif,application/pdf,.heic,.heif" required></label>
-    <div class="receipt-wide receipt-reader" id="receipt-reader" data-library="{{url_for('static',filename='ocr/tesseract.min.js')}}" data-worker="{{url_for('static',filename='ocr/worker.min.js')}}" data-core="{{url_for('static',filename='ocr/')}}" data-lang="{{url_for('static',filename='ocr/')}}"><button type="button" class="receipt-secondary" id="receipt-read">Read details from photo</button><p class="receipt-optional">Photo reading happens on your device. Check the suggestions before using them. PDFs can be entered manually.</p><div id="receipt-read-status" role="status"></div><div id="receipt-read-results"></div></div>
-    <div class="receipt-wide receipt-duplicate" id="receipt-duplicate" {{'' if duplicate_warning else 'hidden'}} role="status"><strong>Possible duplicate</strong><p>A receipt with the same supplier, date and amount has already been saved. Check it before continuing. <a id="receipt-duplicate-link" target="_blank" rel="noopener" hidden>View saved receipt</a></p><label><input type="checkbox" name="duplicate_confirmed" value="1"> I have checked and this is a separate purchase</label></div>
-    <div class="receipt-wide"><button type="submit">Save receipt</button></div>
+    <div class="receipt-bill-top"><a href="{{url_for('dashboard')}}">Cancel</a><h2>New receipt</h2><button type="submit">Save</button></div>
+    <div class="receipt-bill-rows">
+      <div class="receipt-bill-row receipt-supplier-field">
+        <span class="receipt-row-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.4"/><path d="M5 20v-1.5a7 7 0 0 1 14 0V20z"/></svg></span>
+        <div class="receipt-row-control"><label class="visually-hidden" for="receipt-supplier">Supplier</label><input name="supplier" id="receipt-supplier" list="receipt-supplier-suggestions" maxlength="200" autocomplete="off" value="{{form_data.get('supplier','')}}" placeholder="Who was it from?" required>
+          <datalist id="receipt-supplier-suggestions">{% for suggestion in suggestions %}<option value="{{suggestion}}">{% endfor %}</datalist>
+          <div class="receipt-supplier-frequent" id="receipt-supplier-frequent" {{'hidden' if not suggestions}}><span>Often used:</span><div id="receipt-supplier-buttons">{% for suggestion in suggestions[:5] %}<button type="button">{{suggestion}}</button>{% endfor %}</div></div>
+        </div>
+      </div>
+      <div class="receipt-bill-row">
+        <span class="receipt-row-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M20 10.5c0 4-3.6 7-8 7-1.1 0-2.2-.2-3.1-.6L4 19l1.5-4A6.5 6.5 0 0 1 4 10.5c0-4 3.6-7 8-7s8 3 8 7z"/></svg></span>
+        <div class="receipt-row-control"><label class="visually-hidden" for="receipt-description">What was it for?</label><input id="receipt-description" name="description" maxlength="1000" placeholder="What was it for?" value="{{form_data.get('description','')}}"></div>
+      </div>
+      <div class="receipt-bill-row">
+        <span class="receipt-row-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="1"/><path d="M7 3v4M17 3v4M3 10h18"/></svg></span>
+        <div class="receipt-row-control receipt-date-control"><label for="receipt-date">Date</label><input type="date" id="receipt-date" name="expense_date" value="{{form_data.get('expense_date',today)}}" required></div>
+      </div>
+      <div class="receipt-bill-row">
+        <span class="receipt-row-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 6h2M4 12h2M4 18h2M9 6h11M9 12h11M9 18h11"/></svg></span>
+        <div class="receipt-row-control"><label class="visually-hidden" for="receipt-category">Category</label><select name="category" id="receipt-category" data-suppliers-url="{{url_for('receipt_suppliers')}}" required>{% for category in categories %}<option value="{{category}}" {{'selected' if form_data.get('category',default_category)==category}}>{{category_labels.get(category,category)}}</option>{% endfor %}</select><span id="receipt-usual" class="receipt-optional" aria-live="polite"></span></div>
+      </div>
+    </div>
+    <div class="receipt-bill-total"><label for="receipt-amount">Total paid</label><div><span>£</span><input type="number" id="receipt-amount" name="amount" min="0.01" max="10000000" step="0.01" inputmode="decimal" placeholder="0.00" value="{{form_data.get('amount','')}}" required></div></div>
+    <div class="receipt-bill-attachment"><label class="receipt-attach-button" for="receipt-photo">▤ &nbsp; Attach files<input type="file" id="receipt-photo" name="receipt" accept="image/jpeg,image/png,image/webp,image/heic,image/heif,application/pdf,.heic,.heif" required></label><span id="receipt-filename" aria-live="polite">Photo or PDF · up to 10 MB</span></div>
+    <div class="receipt-duplicate" id="receipt-duplicate" {{'' if duplicate_warning else 'hidden'}} role="status"><strong>Possible duplicate</strong><p>A receipt with the same supplier, date and amount has already been saved. Check it before continuing. <a id="receipt-duplicate-link" target="_blank" rel="noopener" hidden>View saved receipt</a></p><label><input type="checkbox" name="duplicate_confirmed" value="1"> I have checked and this is a separate purchase</label></div>
   </form>
 </section>
-<section class="panel" id="receipt-library">
+<section class="panel receipt-library" id="receipt-library">
   <div class="receipt-list-heading"><div><h2>Saved receipts</h2><p class="receipt-help">{{rows|length}} shown · £{{'%.2f'|format(total_pence / 100)}} total</p></div></div>
-  <form method="get" class="receipt-filter">
-    <label>Search<input name="q" value="{{query}}" placeholder="Supplier or description"></label>
-    <label>Category<select name="category"><option value="">All categories</option>{% for category in categories %}<option value="{{category}}" {{'selected' if selected_category==category}}>{{category_labels.get(category,category)}}</option>{% endfor %}</select></label>
-    <label>Supplier<select name="supplier"><option value="">All suppliers</option>{% for name in suppliers %}<option value="{{name}}" {{'selected' if supplier==name}}>{{name}}</option>{% endfor %}</select></label>
-    <label>Month<input type="month" name="month" value="{{month}}"></label>
-    <label>UK tax year<select name="tax_year"><option value="">All tax years</option>{% for year in years %}<option value="{{year}}" {{'selected' if tax_year==year|string}}>{{year}}/{{'%02d'|format((year + 1) % 100)}} · 6 April – 5 April</option>{% endfor %}</select></label>
-    <label>From<input type="date" name="start" value="{{start}}"></label><label>To<input type="date" name="end" value="{{end}}"></label>
-    <div class="receipt-filter-actions"><button>Filter</button><a href="{{url_for('receipts')}}">Clear</a></div>
-  </form>
-  <p class="receipt-help">The download includes the receipts shown after filtering. Clear the filters to download everything.</p>
+  <details class="receipt-filters" {{'open' if query or selected_category or supplier or month or tax_year or start or end}}><summary>Search and filter</summary>
+    <form method="get" class="receipt-filter">
+      <label>Search<input name="q" value="{{query}}" placeholder="Supplier or description"></label>
+      <label>Category<select name="category"><option value="">All categories</option>{% for category in categories %}<option value="{{category}}" {{'selected' if selected_category==category}}>{{category_labels.get(category,category)}}</option>{% endfor %}</select></label>
+      <label>Supplier<select name="supplier"><option value="">All suppliers</option>{% for name in suppliers %}<option value="{{name}}" {{'selected' if supplier==name}}>{{name}}</option>{% endfor %}</select></label>
+      <label>Month<input type="month" name="month" value="{{month}}"></label>
+      <label>UK tax year<select name="tax_year"><option value="">All tax years</option>{% for year in years %}<option value="{{year}}" {{'selected' if tax_year==year|string}}>{{year}}/{{'%02d'|format((year + 1) % 100)}} · 6 April – 5 April</option>{% endfor %}</select></label>
+      <label>From<input type="date" name="start" value="{{start}}"></label><label>To<input type="date" name="end" value="{{end}}"></label>
+      <div class="receipt-filter-actions"><button>Filter</button><a href="{{url_for('receipts')}}#receipt-library">Clear</a></div>
+    </form>
+  </details>
   {% if rows %}<div class="receipt-list">{% for receipt in rows %}<article class="receipt-row"><a class="receipt-thumb" href="{{url_for('receipt_preview',receipt_id=receipt.id)}}" target="_blank" rel="noopener" aria-label="View receipt from {{receipt.supplier}}">{% if receipt.file_mime in ('image/jpeg','image/png','image/webp') %}<img src="{{url_for('receipt_thumbnail',receipt_id=receipt.id)}}" alt="" loading="lazy">{% else %}<span>{{'PDF' if receipt.file_mime=='application/pdf' else 'PHOTO'}}</span>{% endif %}</a><div class="receipt-row-main"><strong>{{receipt.supplier}}</strong><span>{{receipt.expense_date}} · {{category_labels.get(receipt.category,receipt.category)}}</span>{% if receipt.description %}<p>{{receipt.description}}</p>{% endif %}</div><strong class="receipt-amount">£{{'%.2f'|format(receipt.amount_pence / 100)}}</strong><div class="receipt-row-actions"><a href="{{url_for('receipt_preview',receipt_id=receipt.id)}}" target="_blank" rel="noopener">View</a><a href="{{url_for('receipt_file',receipt_id=receipt.id)}}">Download</a><a href="{{url_for('edit_receipt',receipt_id=receipt.id)}}">Edit</a><a href="{{url_for('delete_receipt',receipt_id=receipt.id)}}">Remove</a></div></article>{% endfor %}</div>{% else %}<p class="receipt-empty">No receipts to show yet. Add one above or clear your filters.</p>{% endif %}
+  {% if reminder_due %}<div class="receipt-backup-note"><strong>Time to save a copy</strong><p>Download all receipts and keep the file somewhere safe for your accountant.</p><form method="post" action="{{url_for('receipt_remind_later')}}"><input type="hidden" name="csrf" value="{{csrf_token}}"><button type="submit">Remind me in two weeks</button></form></div>{% endif %}
+  <div class="receipt-export"><a class="button" href="{{url_for('export_receipts', q=query, category=selected_category, start=start, end=end, supplier=supplier, month=month, tax_year=tax_year)}}">Download spreadsheet &amp; receipts</a><p>The download contains the receipts shown. Clear filters to download everything.</p>{% if reminder_due and (query or selected_category or supplier or month or tax_year or start or end) %}<a href="{{url_for('export_receipts')}}">Download all receipts</a>{% endif %}</div>
 </section>
-<script src="{{url_for('static',filename='receipt-suppliers.js',v=2)}}" defer></script>
-<script src="{{url_for('static',filename='receipt-reader.js',v=1)}}" defer></script>
+<script src="{{url_for('static',filename='receipt-suppliers.js',v=3)}}" defer></script>
 {% endblock %}
