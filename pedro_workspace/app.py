@@ -102,6 +102,8 @@ def create_app(test_config=None):
         response.headers.update({'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','X-Frame-Options':'DENY','Referrer-Policy':'same-origin','Content-Security-Policy':"default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'"})
         if request.endpoint == 'receipt_preview':
             response.headers['Content-Security-Policy'] = "default-src 'none'; sandbox"
+        if request.endpoint == 'static' and request.path.endswith('/ocr/worker.min.js'):
+            response.headers['Content-Security-Policy'] = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'"
         return response
     @app.errorhandler(413)
     def upload_too_large(error):

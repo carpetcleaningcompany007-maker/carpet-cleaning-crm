@@ -101,6 +101,33 @@ class ReceiptTests(unittest.TestCase):
         self.assertEqual(self.client.get('/receipts/suppliers?category=Cleaning+products').get_json(), ['Cleaner shop'])
         self.assertEqual(self.client.get('/receipts/suppliers?category=bad').status_code,400)
 
+    def test_duplicate_warning_and_confirmation(self):
+        self.login()
+        self.assertEqual(self.add(supplier='Asda').status_code, 302)
+        self.assertTrue(self.client.get('/receipts/duplicates?supplier=asda&expense_date=2026-11-01&amount=12.35').get_json()['duplicate'])
+        self.assertIn(b'Possible duplicate', self.add(supplier='asda').data)
+        with closing(sqlite3.connect(self.app.config['DATABASE'])) as db:
+            self.assertEqual(db.execute('SELECT COUNT(*) FROM expense_receipts').fetchone()[0], 1)
+        response = self.client.post('/receipts', data={'csrf':'test-token', 'expense_date':'2026-11-01', 'supplier':'ASDA', 'category':'Other', 'amount':'12.35', 'duplicate_confirmed':'1', 'receipt':(io.BytesIO(b'%PDF-test'), 'receipt.pdf')}, content_type='multipart/form-data')
+        self.assertEqual(response.status_code, 302)
+        with closing(sqlite3.connect(self.app.config['DATABASE'])) as db:
+            self.assertEqual(db.execute('SELECT COUNT(*) FROM expense_receipts').fetchone()[0], 2)
+
+    def test_filters_export_and_supplier_category(self):
+        self.login()
+        self.add(supplier='Asda', category='Fuel and vehicle')
+        self.add(supplier='Cleaners', category='Cleaning products')
+        self.assertEqual(self.client.get('/receipts/supplier-category?supplier=asda').get_json()['category'], 'Fuel and vehicle')
+        self.assertIsNone(self.client.get('/receipts/supplier-category?supplier=unknown').get_json()['category'])
+        page=self.client.get('/receipts?supplier=Asda&month=2026-11&tax_year=2026').get_data(as_text=True)
+        self.assertIn('1 shown', page)
+        self.assertNotIn('<strong>Cleaners</strong>', page)
+        result=self.client.get('/receipts/export?supplier=Asda&month=2026-11&tax_year=2026')
+        with zipfile.ZipFile(io.BytesIO(result.data)) as archive:
+            self.assertEqual(set(archive.namelist()), {'Expenses.xlsx', 'Receipts/receipt-1.pdf'})
+        self.assertEqual(self.client.get('/receipts?month=2026-99').status_code,400)
+        self.assertEqual(self.client.get('/receipts/export?tax_year=bad').status_code,400)
+
     def test_reminder_is_private_and_only_full_export_resets_it(self):
         self.assertEqual(self.client.get('/receipts/suppliers?category=Fuel+and+vehicle').status_code,302)
         self.assertEqual(self.client.get('/receipts/1/preview').status_code,302)

@@ -40,6 +40,11 @@ def _supplier_suggestions(db, category):
         GROUP BY supplier COLLATE NOCASE ORDER BY COUNT(*) DESC, MAX(created_at) DESC, supplier COLLATE NOCASE LIMIT 20''', (category,))]
 
 
+def _duplicate(db, fields):
+    expense_date, supplier, _, _, pence = fields
+    return db.execute('SELECT id FROM expense_receipts WHERE expense_date=? AND trim(supplier)=? COLLATE NOCASE AND amount_pence=? LIMIT 1', (expense_date, supplier, pence)).fetchone()
+
+
 def _file_info(data):
     if data.startswith(b'%PDF-'): return ('pdf', 'application/pdf')
     if data.startswith(b'\xff\xd8\xff'): return ('jpg', 'image/jpeg')
@@ -98,6 +103,7 @@ def register_receipts(app, connection, login_required):
     @app.route('/receipts', methods=['GET', 'POST'])
     @login_required
     def receipts():
+        duplicate_warning = False
         if request.method == 'POST':
             try:
                 fields = _clean_form(request.form)
@@ -105,6 +111,9 @@ def register_receipts(app, connection, login_required):
                 if not uploaded: raise ValueError('Choose a photo or PDF of the receipt.')
                 with connection() as db:
                     db.execute('BEGIN IMMEDIATE')
+                    if _duplicate(db, fields) and request.form.get('duplicate_confirmed') != '1':
+                        duplicate_warning = True
+                        raise ValueError('A receipt with this supplier, date and amount already exists. If this is a different purchase, select the file again and confirm below.')
                     check_storage(db, uploaded[3])
                     db.execute('INSERT INTO expense_receipts(expense_date,supplier,description,category,amount_pence,original_name,file_extension,file_mime,file_data,created_at) VALUES(?,?,?,?,?,?,?,?,?,?)', (*fields, *uploaded, int(time.time())))
                 flash('Receipt saved.')
@@ -115,14 +124,40 @@ def register_receipts(app, connection, login_required):
         category = request.args.get('category', '')
         start = request.args.get('start', '')
         end = request.args.get('end', '')
-        where, args = _filters(query, category, start, end)
+        supplier = request.args.get('supplier', '').strip()[:200]
+        month = request.args.get('month', '')
+        tax_year = request.args.get('tax_year', '')
+        where, args = _filters(query, category, start, end, supplier, month, tax_year)
         with connection() as db:
             rows = [dict(r) for r in db.execute('SELECT id,expense_date,supplier,description,category,amount_pence,original_name,file_mime FROM expense_receipts WHERE ' + where + ' ORDER BY expense_date DESC,id DESC', args)]
             used_bytes = db.execute('SELECT COALESCE(SUM(length(file_data)),0) FROM expense_receipts').fetchone()[0]
             reminder_due = backup_reminder_due(db)
             suggestions = _supplier_suggestions(db, request.form.get('category', DEFAULT_CATEGORY) if request.method == 'POST' else DEFAULT_CATEGORY)
-        today = datetime.now(ZoneInfo('Europe/London')).date().isoformat()
-        return render_template('receipts.html', rows=rows, categories=CATEGORIES, category_labels=CATEGORY_LABELS, default_category=DEFAULT_CATEGORY, today=today, suggestions=suggestions, reminder_due=reminder_due, query=query, selected_category=category, start=start, end=end, total_pence=sum(r['amount_pence'] for r in rows), used_mb=used_bytes / (1024 * 1024), form_data=request.form if request.method == 'POST' else {})
+            suppliers = [r[0] for r in db.execute("SELECT supplier FROM expense_receipts GROUP BY supplier COLLATE NOCASE ORDER BY supplier COLLATE NOCASE")]
+        current_date = datetime.now(ZoneInfo('Europe/London')).date()
+        today = current_date.isoformat()
+        year = current_date.year if (current_date.month, current_date.day) >= (4, 6) else current_date.year - 1
+        years = range(year, year - 11, -1)
+        return render_template('receipts.html', rows=rows, categories=CATEGORIES, category_labels=CATEGORY_LABELS, default_category=DEFAULT_CATEGORY, today=today, suggestions=suggestions, reminder_due=reminder_due, query=query, selected_category=category, start=start, end=end, supplier=supplier, suppliers=suppliers, month=month, tax_year=tax_year, years=years, duplicate_warning=duplicate_warning, total_pence=sum(r['amount_pence'] for r in rows), used_mb=used_bytes / (1024 * 1024), form_data=request.form if request.method == 'POST' else {})
+
+    @app.get('/receipts/supplier-category')
+    @login_required
+    def receipt_supplier_category():
+        supplier = request.args.get('supplier', '').strip()[:200]
+        with connection() as db:
+            row = db.execute('SELECT category FROM expense_receipts WHERE trim(supplier)=? COLLATE NOCASE GROUP BY category ORDER BY COUNT(*) DESC, MAX(created_at) DESC LIMIT 1', (supplier,)).fetchone() if supplier else None
+        return jsonify(category=row[0] if row else None, label=CATEGORY_LABELS.get(row[0], row[0]) if row else None)
+
+    @app.get('/receipts/duplicates')
+    @login_required
+    def receipt_duplicates():
+        try:
+            fields = _clean_form({'expense_date':request.args.get('expense_date',''), 'supplier':request.args.get('supplier',''), 'amount':request.args.get('amount',''), 'category':DEFAULT_CATEGORY})
+        except ValueError:
+            return jsonify(duplicate=False)
+        with connection() as db:
+            row = _duplicate(db, fields)
+        return jsonify(duplicate=bool(row), receipt_url=url_for('receipt_preview', receipt_id=row[0]) if row else None)
 
     @app.get('/receipts/suppliers')
     @login_required
@@ -214,7 +249,8 @@ def register_receipts(app, connection, login_required):
     @login_required
     def export_receipts():
         query=request.args.get('q', '').strip()[:200]; category=request.args.get('category', ''); start=request.args.get('start', ''); end=request.args.get('end', '')
-        where, args = _filters(query, category, start, end)
+        supplier=request.args.get('supplier', '').strip()[:200]; month=request.args.get('month', ''); tax_year=request.args.get('tax_year', '')
+        where, args = _filters(query, category, start, end, supplier, month, tax_year)
         archive = tempfile.SpooledTemporaryFile(max_size=8 * 1024 * 1024, mode='w+b')
         book = Workbook(); sheet = book.active; sheet.title = 'Expenses'
         sheet.append(['Date', 'Supplier', 'Category', 'Description', 'Amount (£)', 'Receipt file'])
@@ -238,7 +274,7 @@ def register_receipts(app, connection, login_required):
                 spreadsheet = io.BytesIO(); book.save(spreadsheet)
                 output.writestr('Expenses.xlsx', spreadsheet.getvalue())
             archive.seek(0)
-            if count and not any((query,category,start,end)):
+            if count and not any((query,category,start,end,supplier,month,tax_year)):
                 with connection() as db:
                     db.execute('INSERT OR REPLACE INTO receipt_backup_reminders(id,remind_after) VALUES(1,?)', (int(time.time()) + REMINDER_INTERVAL,))
             response = send_file(archive, mimetype='application/zip', as_attachment=True, download_name='Appolo-receipts-and-expenses.zip')
@@ -249,7 +285,7 @@ def register_receipts(app, connection, login_required):
             raise
 
 
-def _filters(query, category, start, end):
+def _filters(query, category, start, end, supplier='', month='', tax_year=''):
     filters = ['1=1']; args = []
     if query:
         filters.append('(supplier LIKE ? OR description LIKE ? OR original_name LIKE ?)')
@@ -257,6 +293,16 @@ def _filters(query, category, start, end):
     if category:
         if category not in CATEGORIES: abort(400)
         filters.append('category=?'); args.append(category)
+    if supplier:
+        filters.append('trim(supplier)=? COLLATE NOCASE'); args.append(supplier)
+    if month:
+        try:
+            if len(month) != 7 or date.fromisoformat(month + '-01').strftime('%Y-%m') != month: raise ValueError()
+        except ValueError: abort(400)
+        filters.append('substr(expense_date,1,7)=?'); args.append(month)
+    if tax_year:
+        if len(tax_year) != 4 or not tax_year.isascii() or not tax_year.isdigit() or not 1900 <= int(tax_year) <= 9998: abort(400)
+        filters.append('expense_date>=? AND expense_date<=?'); args.extend([tax_year + '-04-06', str(int(tax_year)+1) + '-04-05'])
     for value, operator in ((start, '>='), (end, '<=')):
         if value:
             try:
