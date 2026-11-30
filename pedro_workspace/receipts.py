@@ -4,21 +4,40 @@ import shutil
 import tempfile
 import time
 import zipfile
-from datetime import date
+from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
-from flask import abort, flash, redirect, render_template, request, send_file, url_for
+from flask import abort, flash, jsonify, redirect, render_template, request, send_file, url_for
 from openpyxl import Workbook
 from openpyxl.styles import Font, PatternFill
+from PIL import Image, ImageOps, UnidentifiedImageError
 from werkzeug.utils import secure_filename
 
-CATEGORIES = ('Cleaning products', 'Equipment and repairs', 'Fuel and vehicle',
+CATEGORIES = ('Fuel and vehicle', 'Cleaning products', 'Equipment and repairs',
               'Insurance', 'Marketing and advertising', 'Office and software',
               'Telephone and internet', 'Training', 'Travel and parking', 'Other')
 MAX_FILE = 10 * 1024 * 1024
 MAX_RECEIPTS = 200 * 1024 * 1024
 DISK_RESERVE = 150 * 1024 * 1024
+REMINDER_INTERVAL = 14 * 24 * 60 * 60
+DEFAULT_CATEGORY = 'Fuel and vehicle'
+CATEGORY_LABELS = {'Fuel and vehicle': 'Travel expenses – fuel'}
+
+
+def backup_reminder_due(db, now=None):
+    first = db.execute('SELECT MIN(created_at) FROM expense_receipts').fetchone()[0]
+    if first is None: return False
+    record = db.execute('SELECT remind_after FROM receipt_backup_reminders WHERE id=1').fetchone()
+    due = record[0] if record and record[0] else first + REMINDER_INTERVAL
+    return (time.time() if now is None else now) >= due
+
+
+def _supplier_suggestions(db, category):
+    if category not in CATEGORIES: return []
+    return [row[0] for row in db.execute('''SELECT supplier FROM expense_receipts WHERE category=? AND trim(supplier)<>''
+        GROUP BY supplier COLLATE NOCASE ORDER BY COUNT(*) DESC, MAX(created_at) DESC, supplier COLLATE NOCASE LIMIT 20''', (category,))]
 
 
 def _file_info(data):
@@ -98,9 +117,28 @@ def register_receipts(app, connection, login_required):
         end = request.args.get('end', '')
         where, args = _filters(query, category, start, end)
         with connection() as db:
-            rows = [dict(r) for r in db.execute('SELECT id,expense_date,supplier,description,category,amount_pence,original_name FROM expense_receipts WHERE ' + where + ' ORDER BY expense_date DESC,id DESC', args)]
+            rows = [dict(r) for r in db.execute('SELECT id,expense_date,supplier,description,category,amount_pence,original_name,file_mime FROM expense_receipts WHERE ' + where + ' ORDER BY expense_date DESC,id DESC', args)]
             used_bytes = db.execute('SELECT COALESCE(SUM(length(file_data)),0) FROM expense_receipts').fetchone()[0]
-        return render_template('receipts.html', rows=rows, categories=CATEGORIES, query=query, selected_category=category, start=start, end=end, total_pence=sum(r['amount_pence'] for r in rows), used_mb=used_bytes / (1024 * 1024), form_data=request.form if request.method == 'POST' else {})
+            reminder_due = backup_reminder_due(db)
+            suggestions = _supplier_suggestions(db, request.form.get('category', DEFAULT_CATEGORY) if request.method == 'POST' else DEFAULT_CATEGORY)
+        today = datetime.now(ZoneInfo('Europe/London')).date().isoformat()
+        return render_template('receipts.html', rows=rows, categories=CATEGORIES, category_labels=CATEGORY_LABELS, default_category=DEFAULT_CATEGORY, today=today, suggestions=suggestions, reminder_due=reminder_due, query=query, selected_category=category, start=start, end=end, total_pence=sum(r['amount_pence'] for r in rows), used_mb=used_bytes / (1024 * 1024), form_data=request.form if request.method == 'POST' else {})
+
+    @app.get('/receipts/suppliers')
+    @login_required
+    def receipt_suppliers():
+        category = request.args.get('category', '')
+        if category not in CATEGORIES: abort(400)
+        with connection() as db: suggestions = _supplier_suggestions(db, category)
+        return jsonify(suggestions)
+
+    @app.post('/receipts/remind-later')
+    @login_required
+    def receipt_remind_later():
+        with connection() as db:
+            db.execute('INSERT OR REPLACE INTO receipt_backup_reminders(id,remind_after) VALUES(1,?)', (int(time.time()) + REMINDER_INTERVAL,))
+        flash('We will remind you again in two weeks.')
+        return redirect(url_for('receipts'))
 
     @app.route('/receipts/<int:receipt_id>/edit', methods=['GET', 'POST'])
     @login_required
@@ -126,7 +164,7 @@ def register_receipts(app, connection, login_required):
         data = dict(row)
         data['amount'] = f"{data['amount_pence'] / 100:.2f}"
         if request.method == 'POST': data.update(request.form)
-        return render_template('receipt_edit.html', receipt=data, categories=CATEGORIES)
+        return render_template('receipt_edit.html', receipt=data, categories=CATEGORIES, category_labels=CATEGORY_LABELS)
 
     @app.get('/receipts/<int:receipt_id>/file')
     @login_required
@@ -135,6 +173,30 @@ def register_receipts(app, connection, login_required):
             row = db.execute('SELECT original_name,file_mime,file_data FROM expense_receipts WHERE id=?', (receipt_id,)).fetchone()
         if row is None: abort(404)
         return send_file(io.BytesIO(row['file_data']), mimetype=row['file_mime'], as_attachment=True, download_name=row['original_name'])
+
+    @app.get('/receipts/<int:receipt_id>/preview')
+    @login_required
+    def receipt_preview(receipt_id):
+        with connection() as db:
+            row = db.execute('SELECT original_name,file_mime,file_data FROM expense_receipts WHERE id=?', (receipt_id,)).fetchone()
+        if row is None: abort(404)
+        return send_file(io.BytesIO(row['file_data']), mimetype=row['file_mime'], as_attachment=row['file_mime']=='image/heic', download_name=row['original_name'])
+
+    @app.get('/receipts/<int:receipt_id>/thumbnail')
+    @login_required
+    def receipt_thumbnail(receipt_id):
+        with connection() as db:
+            row = db.execute('SELECT file_mime,file_data FROM expense_receipts WHERE id=?', (receipt_id,)).fetchone()
+        if row is None or row['file_mime'] not in ('image/jpeg','image/png','image/webp'): abort(404)
+        try:
+            with Image.open(io.BytesIO(row['file_data'])) as photo:
+                if photo.width * photo.height > 30000000: abort(404)
+                photo = ImageOps.exif_transpose(photo)
+                photo.thumbnail((240, 240))
+                output=io.BytesIO(); photo.convert('RGB').save(output, 'JPEG', quality=76)
+        except (UnidentifiedImageError, OSError, Image.DecompressionBombError): abort(404)
+        output.seek(0)
+        return send_file(output, mimetype='image/jpeg')
 
     @app.route('/receipts/<int:receipt_id>/delete', methods=['GET', 'POST'])
     @login_required
@@ -151,7 +213,8 @@ def register_receipts(app, connection, login_required):
     @app.get('/receipts/export')
     @login_required
     def export_receipts():
-        where, args = _filters(request.args.get('q', '').strip()[:200], request.args.get('category', ''), request.args.get('start', ''), request.args.get('end', ''))
+        query=request.args.get('q', '').strip()[:200]; category=request.args.get('category', ''); start=request.args.get('start', ''); end=request.args.get('end', '')
+        where, args = _filters(query, category, start, end)
         archive = tempfile.SpooledTemporaryFile(max_size=8 * 1024 * 1024, mode='w+b')
         book = Workbook(); sheet = book.active; sheet.title = 'Expenses'
         sheet.append(['Date', 'Supplier', 'Category', 'Description', 'Amount (£)', 'Receipt file'])
@@ -162,10 +225,12 @@ def register_receipts(app, connection, login_required):
             with zipfile.ZipFile(archive, 'w', zipfile.ZIP_DEFLATED, allowZip64=True) as output:
                 with connection() as db:
                     rows = db.execute('SELECT id,expense_date,supplier,category,description,amount_pence,file_extension,file_data FROM expense_receipts WHERE ' + where + ' ORDER BY expense_date,id', args)
+                    count=0
                     for row in rows:
+                        count+=1
                         filename = f"Receipts/receipt-{row['id']}.{row['file_extension']}"
                         output.writestr(filename, row['file_data'])
-                        sheet.append([row['expense_date'], _safe_cell(row['supplier']), _safe_cell(row['category']), _safe_cell(row['description']), row['amount_pence'] / 100, filename])
+                        sheet.append([row['expense_date'], _safe_cell(row['supplier']), _safe_cell(CATEGORY_LABELS.get(row['category'], row['category'])), _safe_cell(row['description']), row['amount_pence'] / 100, filename])
                         sheet.cell(sheet.max_row, 5).number_format = '£#,##0.00'
                         sheet.cell(sheet.max_row, 6).hyperlink = filename
                         sheet.cell(sheet.max_row, 6).style = 'Hyperlink'
@@ -173,6 +238,9 @@ def register_receipts(app, connection, login_required):
                 spreadsheet = io.BytesIO(); book.save(spreadsheet)
                 output.writestr('Expenses.xlsx', spreadsheet.getvalue())
             archive.seek(0)
+            if count and not any((query,category,start,end)):
+                with connection() as db:
+                    db.execute('INSERT OR REPLACE INTO receipt_backup_reminders(id,remind_after) VALUES(1,?)', (int(time.time()) + REMINDER_INTERVAL,))
             response = send_file(archive, mimetype='application/zip', as_attachment=True, download_name='Appolo-receipts-and-expenses.zip')
             response.call_on_close(archive.close)
             return response

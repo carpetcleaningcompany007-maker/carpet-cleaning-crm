@@ -2,7 +2,7 @@
 {% block title %}Website &amp; Google Ads Management{% endblock %}
 {% block content %}
 <section class="takeaway"><div><span class="eyebrow">WELCOME BACK</span><h2>Your day, at a glance.</h2><p>Keep enquiries and confirmed work clearly organised.</p></div><a href="{{url_for('customers')}}">Open enquiries →</a></section>
-<section class="panel"><h2>Receipts &amp; expenses</h2><p>Save receipts and prepare a download for your accountant.</p><a class="button" href="{{url_for('receipts')}}">Open receipts →</a></section>
+<section class="panel"><h2>Receipts &amp; expenses</h2>{% if receipts_backup_due %}<p><strong>Time to download a copy of your receipts.</strong> Keep it somewhere safe for your accountant.</p>{% else %}<p>Save receipts and prepare a download for your accountant.</p>{% endif %}<a class="button" href="{{url_for('receipts')}}">Open receipts →</a></section>
 <section class="panel"><h2>Ask for a Google review</h2><p>Show a customer your review card and let them scan the code on their phone.</p><a class="button" href="{{url_for('review_card')}}">Open review card →</a></section>
 {% if not (business.address and business.phone and business.website and business.business_email and business.copy_email and business.review_url and business.bank_account_name and business.bank_sort_code and business.bank_account_number) %}
 <section class="panel setup-list"><h2>Finish setting up your business</h2><p>These reminders disappear as you add your details.</p>

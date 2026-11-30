@@ -3,6 +3,10 @@ import os
 import tempfile
 import unittest
 import zipfile
+import sqlite3
+from contextlib import closing
+from datetime import datetime
+from zoneinfo import ZoneInfo
 
 from openpyxl import load_workbook
 from unittest.mock import patch
@@ -23,7 +27,9 @@ class ReceiptTests(unittest.TestCase):
             session['workspace'] = 'pedro'; session['csrf'] = 'test-token'
 
     def add(self, supplier='Supply shop', category='Cleaning products', content=b'%PDF-1.4\nreceipt', filename='receipt.pdf'):
-        return self.client.post('/receipts', data={'csrf': 'test-token', 'expense_date': '2026-11-01', 'supplier': supplier, 'category': category, 'amount': '12.35', 'description': 'Cleaning spray', 'receipt': (io.BytesIO(content), filename)}, content_type='multipart/form-data')
+        response = self.client.post('/receipts', data={'csrf': 'test-token', 'expense_date': '2026-11-01', 'supplier': supplier, 'category': category, 'amount': '12.35', 'description': 'Cleaning spray', 'receipt': (io.BytesIO(content), filename)}, content_type='multipart/form-data')
+        response.request.close()
+        return response
 
     def test_upload_download_edit_and_filtered_accountant_export(self):
         self.login()
@@ -79,6 +85,51 @@ class ReceiptTests(unittest.TestCase):
         response = self.client.post('/receipts', data={'csrf':'test-token','expense_date':'2026-99-99','supplier':'Test','category':'Other','amount':'NaN','receipt':(io.BytesIO(b'%PDF-abc'),'r.pdf')})
         self.assertIn(b'valid receipt date', response.data)
         self.assertEqual(self.client.get('/receipts?start=not-a-date').status_code, 400)
+
+    def test_default_date_fuel_and_category_supplier_suggestions(self):
+        self.login()
+        page=self.client.get('/receipts').get_data(as_text=True)
+        today=datetime.now(ZoneInfo('Europe/London')).date().isoformat()
+        self.assertIn('value="' + today + '"', page)
+        self.assertIn('value="Fuel and vehicle" selected', page)
+        self.assertIn('Travel expenses – fuel', page)
+        self.add(supplier='Asda', category='Fuel and vehicle')
+        self.add(supplier='Asda', category='Fuel and vehicle')
+        self.add(supplier='BP', category='Fuel and vehicle')
+        self.add(supplier='Cleaner shop', category='Cleaning products')
+        self.assertEqual(self.client.get('/receipts/suppliers?category=Fuel+and+vehicle').get_json(), ['Asda','BP'])
+        self.assertEqual(self.client.get('/receipts/suppliers?category=Cleaning+products').get_json(), ['Cleaner shop'])
+        self.assertEqual(self.client.get('/receipts/suppliers?category=bad').status_code,400)
+
+    def test_reminder_is_private_and_only_full_export_resets_it(self):
+        self.assertEqual(self.client.get('/receipts/suppliers?category=Fuel+and+vehicle').status_code,302)
+        self.assertEqual(self.client.get('/receipts/1/preview').status_code,302)
+        self.assertEqual(self.client.get('/receipts/1/thumbnail').status_code,302)
+        self.login(); self.add()
+        with closing(sqlite3.connect(self.app.config['DATABASE'])) as db, db:
+            db.execute('UPDATE expense_receipts SET created_at=1')
+        self.assertIn(b'Time to save a copy',self.client.get('/receipts').data)
+        self.assertIn(b'Time to download a copy',self.client.get('/').data)
+        partial=self.client.get('/receipts/export?category=Cleaning+products'); partial.close()
+        self.assertIn(b'Time to save a copy',self.client.get('/receipts').data)
+        full=self.client.get('/receipts/export'); full.close()
+        self.assertNotIn(b'Time to save a copy',self.client.get('/receipts').data)
+        with closing(sqlite3.connect(self.app.config['DATABASE'])) as db, db:
+            db.execute('UPDATE receipt_backup_reminders SET remind_after=1')
+        self.assertEqual(self.client.post('/receipts/remind-later',data={}).status_code,400)
+        self.assertEqual(self.client.post('/receipts/remind-later',data={'csrf':'test-token'}).status_code,302)
+        self.assertNotIn(b'Time to save a copy',self.client.get('/receipts').data)
+
+    def test_preview_and_thumbnail_are_access_controlled(self):
+        from PIL import Image
+        self.login(); data=io.BytesIO(); Image.new('RGB',(40,80),'white').save(data,'JPEG')
+        self.add(content=data.getvalue(),filename='receipt.jpg')
+        preview=self.client.get('/receipts/1/preview')
+        self.assertIn('inline',preview.headers['Content-Disposition'])
+        self.assertIn('sandbox',preview.headers['Content-Security-Policy'])
+        thumb=self.client.get('/receipts/1/thumbnail')
+        self.assertEqual(thumb.status_code,200)
+        self.assertEqual(thumb.mimetype,'image/jpeg')
 
 
 if __name__ == '__main__': unittest.main()

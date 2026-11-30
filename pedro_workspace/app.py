@@ -13,7 +13,7 @@ from werkzeug.security import check_password_hash, generate_password_hash
 from .import_formspree import import_formspree
 from .import_whatconverts import import_leads
 from .performance_reports import build_reports
-from .receipts import register_receipts
+from .receipts import register_receipts, backup_reminder_due
 ROOT = Path(__file__).resolve().parent
 
 def whatconverts_details(raw):
@@ -57,6 +57,7 @@ def create_app(test_config=None):
         CREATE TABLE IF NOT EXISTS formspree_imports (source_key TEXT PRIMARY KEY, customer_id INTEGER, raw_json TEXT NOT NULL, flag TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS whatconverts_leads (lead_id TEXT PRIMARY KEY, customer_id INTEGER NOT NULL, lead_date TEXT NOT NULL DEFAULT '', lead_type TEXT NOT NULL DEFAULT '', marketing_source TEXT NOT NULL DEFAULT '', campaign TEXT NOT NULL DEFAULT '', keyword TEXT NOT NULL DEFAULT '', quote_value TEXT NOT NULL DEFAULT '', sales_value TEXT NOT NULL DEFAULT '', review_flag TEXT NOT NULL DEFAULT '', raw_json TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS expense_receipts (id INTEGER PRIMARY KEY, expense_date TEXT NOT NULL, supplier TEXT NOT NULL, description TEXT NOT NULL DEFAULT '', category TEXT NOT NULL, amount_pence INTEGER NOT NULL, original_name TEXT NOT NULL, file_extension TEXT NOT NULL, file_mime TEXT NOT NULL, file_data BLOB NOT NULL, created_at INTEGER NOT NULL);
+        CREATE TABLE IF NOT EXISTS receipt_backup_reminders (id INTEGER PRIMARY KEY CHECK(id=1), remind_after INTEGER NOT NULL DEFAULT 0);
         CREATE TABLE IF NOT EXISTS booking_requests (id INTEGER PRIMARY KEY,customer_id INTEGER NOT NULL,token_hash TEXT NOT NULL UNIQUE,appointment_date TEXT NOT NULL,appointment_time TEXT NOT NULL,expires_at INTEGER NOT NULL,submitted_at INTEGER, address TEXT NOT NULL DEFAULT '',postcode TEXT NOT NULL DEFAULT '', form_email_status TEXT NOT NULL DEFAULT 'pending',created_at INTEGER NOT NULL);
         CREATE TABLE IF NOT EXISTS message_queue (id INTEGER PRIMARY KEY,booking_id INTEGER NOT NULL,kind TEXT NOT NULL, due_at INTEGER NOT NULL,status TEXT NOT NULL DEFAULT 'pending',error TEXT NOT NULL DEFAULT '', UNIQUE(booking_id,kind));''')
         cols = {r[1] for r in db.execute('PRAGMA table_info(customers)')}
@@ -99,6 +100,8 @@ def create_app(test_config=None):
     @app.after_request
     def headers(response):
         response.headers.update({'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','X-Frame-Options':'DENY','Referrer-Policy':'same-origin','Content-Security-Policy':"default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'"})
+        if request.endpoint == 'receipt_preview':
+            response.headers['Content-Security-Policy'] = "default-src 'none'; sandbox"
         return response
     @app.errorhandler(413)
     def upload_too_large(error):
@@ -141,7 +144,8 @@ def create_app(test_config=None):
             today_jobs=[dict(r) for r in db.execute('''SELECT c.id,c.name,c.status,b.appointment_time,b.address,b.postcode
                 FROM customers c JOIN booking_requests b ON b.id=(SELECT id FROM booking_requests WHERE customer_id=c.id AND submitted_at IS NOT NULL ORDER BY id DESC LIMIT 1)
                 WHERE c.status IN ('Booked','Completed') AND b.appointment_date=? ORDER BY b.appointment_time,c.name COLLATE NOCASE''',(today.isoformat(),))]
-        return render_template('home_crm.html',totals=totals,today_jobs=today_jobs,today=today)
+            receipts_backup_due=backup_reminder_due(db)
+        return render_template('home_crm.html',totals=totals,today_jobs=today_jobs,today=today,receipts_backup_due=receipts_backup_due)
 
     @app.get('/performance')
     @login_required
