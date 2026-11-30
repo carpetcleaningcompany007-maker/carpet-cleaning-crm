@@ -47,9 +47,13 @@ class ReceiptTests(unittest.TestCase):
         self.assertEqual(response.status_code, 302)
         self.assertIn(b'Corrected shop', self.client.get('/receipts?start=2026-10-01&end=2026-10-31').data)
         self.assertEqual(self.client.get('/receipts/1/file').data, b'%PDF-1.4\nreceipt')
+        self.assertIn(b'Remove this receipt?', self.client.get('/receipts/1/delete').data)
+        self.assertEqual(self.client.post('/receipts/1/delete',data={}).status_code, 400)
+        self.assertEqual(self.client.post('/receipts/1/delete',data={'csrf':'test-token'}).status_code, 302)
+        self.assertEqual(self.client.get('/receipts/1/file').status_code, 404)
 
     def test_authentication_csrf_and_invalid_upload(self):
-        for url in ('/receipts', '/receipts/export', '/receipts/1/file', '/receipts/1/edit'):
+        for url in ('/receipts', '/receipts/export', '/receipts/1/file', '/receipts/1/edit', '/receipts/1/delete'):
             self.assertEqual(self.client.get(url).status_code, 302)
         self.login()
         self.assertEqual(self.client.post('/receipts', data={}).status_code, 400)

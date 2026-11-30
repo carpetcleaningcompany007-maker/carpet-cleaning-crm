@@ -136,6 +136,18 @@ def register_receipts(app, connection, login_required):
         if row is None: abort(404)
         return send_file(io.BytesIO(row['file_data']), mimetype=row['file_mime'], as_attachment=True, download_name=row['original_name'])
 
+    @app.route('/receipts/<int:receipt_id>/delete', methods=['GET', 'POST'])
+    @login_required
+    def delete_receipt(receipt_id):
+        with connection() as db:
+            row = db.execute('SELECT id,expense_date,supplier,amount_pence FROM expense_receipts WHERE id=?', (receipt_id,)).fetchone()
+            if row is None: abort(404)
+            if request.method == 'POST':
+                db.execute('DELETE FROM expense_receipts WHERE id=?', (receipt_id,))
+                flash('Receipt removed.')
+                return redirect(url_for('receipts'))
+        return render_template('receipt_delete.html', receipt=dict(row))
+
     @app.get('/receipts/export')
     @login_required
     def export_receipts():

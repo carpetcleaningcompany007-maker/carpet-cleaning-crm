@@ -1,0 +1,3 @@
+{% extends 'base.html' %}{% block title %}Remove receipt{% endblock %}{% block content %}
+<section class="panel"><h2>Remove this receipt?</h2><p><strong>{{receipt.supplier}}</strong><br>{{receipt.expense_date}} · £{{'%.2f'|format(receipt.amount_pence / 100)}}</p><p>This removes the expense and its attached file from the workspace. Copies in previous downloads and backups are not affected.</p><form method="post"><input type="hidden" name="csrf" value="{{csrf_token}}"><button type="submit">Remove receipt</button> <a href="{{url_for('receipts')}}">Cancel</a></form></section>
+{% endblock %}
