@@ -12,11 +12,35 @@
   const link = document.getElementById('receipt-duplicate-link');
   const receiptFile = document.getElementById('receipt-photo');
   const receiptFilename = document.getElementById('receipt-filename');
+  const exportButton = document.getElementById('receipt-export-button');
+  if (exportButton && exportButton.hasAttribute('data-filtered-count')) {
+    exportButton.addEventListener('click', function (event) {
+      const count = exportButton.dataset.filteredCount;
+      const message = 'Filters are active. This download contains only the ' + count + ' receipt' + (count === '1' ? '' : 's') + ' currently shown, with their spreadsheet entries and files.\n\nDownload only these?';
+      if (!window.confirm(message)) event.preventDefault();
+    });
+  }
   receiptFile.addEventListener('change', function () {
     receiptFilename.textContent = receiptFile.files.length ? receiptFile.files[0].name : 'Photo or PDF · up to 10 MB';
   });
   let requestNumber = 0, usualNumber = 0, duplicateNumber = 0, timer;
-  let categoryChanged = false;
+  let categoryChanged = false, descriptionChanged = false;
+  const description = document.getElementById('receipt-description');
+  const otherDescription = document.getElementById('receipt-description-other');
+  description.addEventListener('change', function () {
+    descriptionChanged = true;
+    ++usualNumber;
+    const isOther = description.value === '__other__';
+    otherDescription.hidden = !isOther;
+    otherDescription.required = isOther;
+    const suggestedCategory = description.selectedOptions[0].dataset.category;
+    if (!categoryChanged && suggestedCategory) {
+      category.value = suggestedCategory;
+      usual.textContent = '';
+      loadSuppliers();
+    }
+    if (isOther) otherDescription.focus();
+  });
 
   async function loadSuppliers() {
     const n = ++requestNumber;
@@ -44,8 +68,12 @@
       const url = new URL(form.dataset.usualUrl, location.origin); url.searchParams.set('supplier', name);
       const response = await fetch(url, {credentials: 'same-origin'}); const result = await response.json();
       if (!response.ok || n !== usualNumber || supplier.value.trim() !== name || !result.category) return;
-      if (!categoryChanged) {
+      const matchingDescription = Array.from(description.options).find(option => option.dataset.category === result.category);
+      if (!categoryChanged && !descriptionChanged && matchingDescription) {
         category.value = result.category;
+        description.value = matchingDescription.value;
+        otherDescription.hidden = true;
+        otherDescription.required = false;
         usual.textContent = 'Usual category selected: ' + result.label + '. You can change it.';
         loadSuppliers();
       } else {

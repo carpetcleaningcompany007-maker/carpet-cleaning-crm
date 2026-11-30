@@ -16,8 +16,25 @@ from PIL import Image, ImageOps, UnidentifiedImageError
 from werkzeug.utils import secure_filename
 
 CATEGORIES = ('Fuel and vehicle', 'Cleaning products', 'Equipment and repairs',
-              'Insurance', 'Marketing and advertising', 'Office and software',
+              'Protective clothing and PPE', 'Insurance', 'Marketing and advertising', 'Office and software',
               'Telephone and internet', 'Training', 'Travel and parking', 'Other')
+DESCRIPTION_CHOICES = (
+    ('Fuel', 'Fuel and vehicle'),
+    ('Cleaning chemicals and materials', 'Cleaning products'),
+    ('PPE and protective clothing', 'Protective clothing and PPE'),
+    ('Cleaning equipment', 'Equipment and repairs'),
+    ('Equipment repairs and servicing', 'Equipment and repairs'),
+    ('Vehicle repairs and servicing', 'Fuel and vehicle'),
+    ('Vehicle insurance', 'Insurance'),
+    ('Parking and tolls', 'Travel and parking'),
+    ('Other travel expenses', 'Travel and parking'),
+    ('Business insurance', 'Insurance'),
+    ('Advertising and marketing', 'Marketing and advertising'),
+    ('Office supplies and software', 'Office and software'),
+    ('Phone and internet', 'Telephone and internet'),
+    ('Training and courses', 'Training'),
+    ('Laundry and workwear cleaning', 'Other'),
+)
 MAX_FILE = 10 * 1024 * 1024
 MAX_RECEIPTS = 200 * 1024 * 1024
 DISK_RESERVE = 150 * 1024 * 1024
@@ -68,6 +85,9 @@ def _clean_form(form):
         raise ValueError('Enter a valid receipt date.')
     supplier = form.get('supplier', '').strip()[:200]
     description = form.get('description', '').strip()[:1000]
+    if description == '__other__':
+        description = form.get('description_other', '').strip()[:1000]
+        if not description: raise ValueError('Enter what the receipt was for.')
     category = form.get('category', '')
     if not supplier: raise ValueError('Enter the supplier or business name.')
     if category not in CATEGORIES: raise ValueError('Choose a category.')
@@ -138,7 +158,11 @@ def register_receipts(app, connection, login_required):
         today = current_date.isoformat()
         year = current_date.year if (current_date.month, current_date.day) >= (4, 6) else current_date.year - 1
         years = range(year, year - 11, -1)
-        return render_template('receipts.html', rows=rows, categories=CATEGORIES, category_labels=CATEGORY_LABELS, default_category=DEFAULT_CATEGORY, today=today, suggestions=suggestions, reminder_due=reminder_due, query=query, selected_category=category, start=start, end=end, supplier=supplier, suppliers=suppliers, month=month, tax_year=tax_year, years=years, duplicate_warning=duplicate_warning, total_pence=sum(r['amount_pence'] for r in rows), used_mb=used_bytes / (1024 * 1024), form_data=request.form if request.method == 'POST' else {})
+        form_data = request.form if request.method == 'POST' else {}
+        description = form_data.get('description', 'Fuel')
+        other_selected = description == '__other__' or (description and description not in dict(DESCRIPTION_CHOICES))
+        other_description = form_data.get('description_other', '') if description == '__other__' else (description if other_selected else '')
+        return render_template('receipts.html', rows=rows, categories=CATEGORIES, category_labels=CATEGORY_LABELS, description_choices=DESCRIPTION_CHOICES, description=description, other_selected=other_selected, other_description=other_description, default_category=DEFAULT_CATEGORY, today=today, suggestions=suggestions, reminder_due=reminder_due, query=query, selected_category=category, start=start, end=end, supplier=supplier, suppliers=suppliers, month=month, tax_year=tax_year, years=years, duplicate_warning=duplicate_warning, total_pence=sum(r['amount_pence'] for r in rows), used_mb=used_bytes / (1024 * 1024), form_data=form_data)
 
     @app.get('/receipts/supplier-category')
     @login_required

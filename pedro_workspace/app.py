@@ -8,13 +8,19 @@ from contextlib import closing, contextmanager
 from datetime import timedelta
 from functools import wraps
 from pathlib import Path
-from flask import Flask, abort, flash, redirect, render_template, request, session, url_for, send_file
+from flask import Flask, abort, flash, jsonify, redirect, render_template, request, session, url_for, send_file
 from werkzeug.security import check_password_hash, generate_password_hash
 from .import_formspree import import_formspree
 from .import_whatconverts import import_leads
 from .performance_reports import build_reports
 from .receipts import register_receipts, backup_reminder_due
 ROOT = Path(__file__).resolve().parent
+NAVIGATION = (
+    ('dashboard', 'Dashboard'), ('customers', 'Enquiries'), ('jobs', 'Jobs'),
+    ('performance', 'Performance'), ('prospect_search', 'Business growth'),
+    ('review_card', 'Google review QR'), ('documents', 'Quotes & invoices'),
+    ('receipts', 'Receipts & expenses'), ('business_settings', 'Business settings'),
+)
 
 def whatconverts_details(raw):
     """Extract useful form answers without changing the saved original export."""
@@ -58,6 +64,8 @@ def create_app(test_config=None):
         CREATE TABLE IF NOT EXISTS whatconverts_leads (lead_id TEXT PRIMARY KEY, customer_id INTEGER NOT NULL, lead_date TEXT NOT NULL DEFAULT '', lead_type TEXT NOT NULL DEFAULT '', marketing_source TEXT NOT NULL DEFAULT '', campaign TEXT NOT NULL DEFAULT '', keyword TEXT NOT NULL DEFAULT '', quote_value TEXT NOT NULL DEFAULT '', sales_value TEXT NOT NULL DEFAULT '', review_flag TEXT NOT NULL DEFAULT '', raw_json TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS expense_receipts (id INTEGER PRIMARY KEY, expense_date TEXT NOT NULL, supplier TEXT NOT NULL, description TEXT NOT NULL DEFAULT '', category TEXT NOT NULL, amount_pence INTEGER NOT NULL, original_name TEXT NOT NULL, file_extension TEXT NOT NULL, file_mime TEXT NOT NULL, file_data BLOB NOT NULL, created_at INTEGER NOT NULL);
         CREATE TABLE IF NOT EXISTS receipt_backup_reminders (id INTEGER PRIMARY KEY CHECK(id=1), remind_after INTEGER NOT NULL DEFAULT 0);
+        CREATE TABLE IF NOT EXISTS workspace_preferences (id INTEGER PRIMARY KEY CHECK(id=1), navigation_order TEXT NOT NULL DEFAULT '[]');
+        INSERT OR IGNORE INTO workspace_preferences(id) VALUES(1);
         CREATE TABLE IF NOT EXISTS booking_requests (id INTEGER PRIMARY KEY,customer_id INTEGER NOT NULL,token_hash TEXT NOT NULL UNIQUE,appointment_date TEXT NOT NULL,appointment_time TEXT NOT NULL,expires_at INTEGER NOT NULL,submitted_at INTEGER, address TEXT NOT NULL DEFAULT '',postcode TEXT NOT NULL DEFAULT '', form_email_status TEXT NOT NULL DEFAULT 'pending',created_at INTEGER NOT NULL);
         CREATE TABLE IF NOT EXISTS message_queue (id INTEGER PRIMARY KEY,booking_id INTEGER NOT NULL,kind TEXT NOT NULL, due_at INTEGER NOT NULL,status TEXT NOT NULL DEFAULT 'pending',error TEXT NOT NULL DEFAULT '', UNIQUE(booking_id,kind));''')
         cols = {r[1] for r in db.execute('PRAGMA table_info(customers)')}
@@ -113,8 +121,29 @@ def create_app(test_config=None):
     def from_json(value): return json.loads(value)
     @app.context_processor
     def context():
-        with connection() as db: business = dict(db.execute('SELECT * FROM business_settings WHERE id=1').fetchone())
-        return {'csrf_token':session.get('csrf',''), 'nav_page':request.endpoint, 'business':business}
+        with connection() as db:
+            business = dict(db.execute('SELECT * FROM business_settings WHERE id=1').fetchone())
+            saved = db.execute('SELECT navigation_order FROM workspace_preferences WHERE id=1').fetchone()[0]
+        try: order = json.loads(saved)
+        except (ValueError, TypeError): order = []
+        labels = dict(NAVIGATION)
+        if not isinstance(order, list) or any(not isinstance(key, str) for key in order): order = []
+        order = list(dict.fromkeys(key for key in order if key in labels))
+        order.extend(key for key in labels if key not in order)
+        return {'csrf_token':session.get('csrf',''), 'nav_page':request.endpoint, 'business':business, 'navigation':[(key, labels[key]) for key in order]}
+
+    @app.post('/navigation/order')
+    @login_required
+    def navigation_order():
+        try:
+            order = json.loads(request.form.get('order', ''))
+        except (ValueError, TypeError):
+            abort(400)
+        valid = [key for key, _ in NAVIGATION]
+        if not isinstance(order, list) or len(order) != len(valid) or any(not isinstance(key, str) for key in order) or set(order) != set(valid): abort(400)
+        with connection() as db:
+            db.execute('UPDATE workspace_preferences SET navigation_order=? WHERE id=1', (json.dumps(order),))
+        return jsonify(ok=True)
     @app.route('/login',methods=['GET','POST'])
     def login():
         if request.method == 'POST':

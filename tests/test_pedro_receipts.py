@@ -128,6 +128,42 @@ class ReceiptTests(unittest.TestCase):
         self.assertEqual(self.client.get('/receipts?month=2026-99').status_code,400)
         self.assertEqual(self.client.get('/receipts/export?tax_year=bad').status_code,400)
 
+    def test_filtered_download_warning_and_download_all_option(self):
+        self.login()
+        self.add(supplier='Asda', category='Fuel and vehicle')
+        self.add(supplier='Cleaning shop', category='Cleaning products')
+        all_page=self.client.get('/receipts').get_data(as_text=True)
+        self.assertNotIn('data-filtered-count=', all_page)
+        filtered=self.client.get('/receipts?category=Fuel+and+vehicle').get_data(as_text=True)
+        self.assertIn('Only the 1 receipt shown will be downloaded.', filtered)
+        self.assertIn('data-filtered-count="1"', filtered)
+        self.assertIn('Download all receipts instead', filtered)
+        empty=self.client.get('/receipts?supplier=nonexistent').get_data(as_text=True)
+        self.assertIn('Only the 0 receipts shown will be downloaded.', empty)
+
+    def test_expense_choices_and_custom_description(self):
+        self.login()
+        page = self.client.get('/receipts').get_data(as_text=True)
+        self.assertIn('value="Fuel" data-category="Fuel and vehicle" selected', page)
+        self.assertLess(page.index('>Fuel</option>'), page.index('>Cleaning chemicals and materials</option>'))
+        self.assertIn('PPE and protective clothing', page)
+        self.assertIn('Something else', page)
+        fields={'csrf':'test-token','expense_date':'2026-11-01','supplier':'Shop','category':'Other','amount':'2.00','description':'__other__','description_other':'Replacement hose','receipt':(io.BytesIO(b'%PDF-test'),'receipt.pdf')}
+        self.assertEqual(self.client.post('/receipts',data=fields,content_type='multipart/form-data').status_code,302)
+        with closing(sqlite3.connect(self.app.config['DATABASE'])) as db:
+            self.assertEqual(db.execute('SELECT description FROM expense_receipts').fetchone()[0], 'Replacement hose')
+
+    def test_navigation_order_is_private_saved_and_validated(self):
+        self.assertEqual(self.client.post('/navigation/order',data={'csrf':'bad','order':'[]'}).status_code,400)
+        self.login()
+        order=['dashboard','receipts','customers','jobs','performance','prospect_search','review_card','documents','business_settings']
+        import json
+        self.assertEqual(self.client.post('/navigation/order',data={'csrf':'test-token','order':json.dumps(order)}).status_code,200)
+        page=self.client.get('/receipts').get_data(as_text=True)
+        self.assertLess(page.index('data-endpoint="receipts"'),page.index('data-endpoint="customers"'))
+        self.assertEqual(self.client.post('/navigation/order',data={'csrf':'test-token','order':'["dashboard","dashboard"]'}).status_code,400)
+        self.assertEqual(self.client.post('/navigation/order',data={'csrf':'bad','order':json.dumps(order)}).status_code,400)
+
     def test_reminder_is_private_and_only_full_export_resets_it(self):
         self.assertEqual(self.client.get('/receipts/suppliers?category=Fuel+and+vehicle').status_code,302)
         self.assertEqual(self.client.get('/receipts/1/preview').status_code,302)
