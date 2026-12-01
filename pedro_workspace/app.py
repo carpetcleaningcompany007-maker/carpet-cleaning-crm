@@ -20,7 +20,7 @@ NAVIGATION = (
     ('dashboard', 'Dashboard'), ('customers', 'Enquiries'), ('jobs', 'Jobs'),
     ('performance', 'Performance'), ('prospect_search', 'Business growth'),
     ('review_card', 'Google review QR'), ('documents', 'Quotes & invoices'),
-    ('receipts', 'Receipts & expenses'), ('business_settings', 'Business settings'),
+    ('receipts', 'Add a receipt'), ('business_settings', 'Business settings'),
 )
 
 def whatconverts_details(raw):

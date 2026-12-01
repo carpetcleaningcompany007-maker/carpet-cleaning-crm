@@ -89,6 +89,8 @@
 .receipt-date-control{display:flex;flex-direction:row;align-items:center;gap:10px}
 .receipt-date-control label{display:block;color:#007ac1;font-size:18px;font-weight:400}
 .receipt-form .receipt-date-control input{flex:1}
+.receipt-form .receipt-field-label{font-size:12px;line-height:1.2;color:#536579;font-weight:600;padding-top:8px}
+.receipt-form .receipt-field-label+select{height:42px}
 .receipt-row-control #receipt-usual:not(:empty){padding:0 15px 8px 0}
 .receipt-row-control .receipt-supplier-frequent{margin:0 12px 10px 0}
 .receipt-row-control .receipt-supplier-frequent button{width:auto}
@@ -135,3 +137,23 @@
 .nav-reorder-status{display:block;color:#bfd2df;font-size:11px;line-height:1.4;padding:2px 8px}
 @media(min-width:651px){aside{overflow-y:auto}}
 @media(max-width:650px){.mobile-menu-panel .nav-reorder-toggle{margin:7px 4px;padding:8px}.mobile-navigation .workspace-nav.is-reordering .workspace-nav-item>a{padding:10px 4px}.mobile-navigation .workspace-nav.is-reordering .nav-move-controls button{padding:7px 9px}}
+
+/* Keep the compact receipt form easy to scan and use on a phone. */
+@media(max-width:650px){
+  .receipts-page .receipt-bill-top{background:#f7f9fb;border-bottom-color:#cbd5df}
+  .receipts-page .receipt-bill-top h2{font-size:20px;font-weight:700}
+  .receipts-page .receipt-bill-top a,.receipts-page .receipt-bill-top button{color:#006aab;font-weight:650;min-height:44px}
+  .receipts-page .receipt-bill-top button{padding:8px 12px;border-radius:7px;background:#e2eff8}
+  .receipts-page .receipt-row-icon{color:#586c7e}
+  .receipts-page .receipt-row-control{border-bottom-color:#ccd5dd}
+  .receipts-page .receipt-row-control input::placeholder{color:#667787}
+  .receipts-page .receipt-bill-total{border-top:2px solid #cbd5df}
+  .receipts-page .receipt-bill-total label{font-weight:650}
+  .receipts-page .receipt-bill-total>div,.receipts-page .receipt-bill-total input::placeholder{color:#657485}
+  .receipts-page .receipt-bill-attachment{background:#f3f6f8;align-items:center}
+  .receipts-page .receipt-bill-attachment label{margin-left:0;min-height:44px;display:inline-flex;align-items:center;padding:9px 16px;background:#dbeaf4;color:#075b8c;font-size:15px}
+  .receipts-page .receipt-bill-attachment span{width:auto;flex:1 1 150px;color:#526579;font-size:13px}
+  .receipts-page .receipt-library{border-color:#cbd5df}
+  .receipts-page .receipt-filters summary{min-height:44px;display:flex;align-items:center;color:#075b8c;font-size:15px}
+  .receipts-page .receipt-row-actions a{display:inline-flex;align-items:center;min-height:44px}
+}
