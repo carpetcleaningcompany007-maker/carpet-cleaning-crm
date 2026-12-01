@@ -101,6 +101,32 @@ class ReceiptTests(unittest.TestCase):
         self.assertEqual(self.client.get('/receipts/suppliers?category=Cleaning+products').get_json(), ['Cleaner shop'])
         self.assertEqual(self.client.get('/receipts/suppliers?category=bad').status_code,400)
 
+    def test_saved_supplier_lookup_includes_all_categories_and_partial_matches(self):
+        self.login()
+        self.add(supplier='World of Clean', category='Cleaning products')
+        self.add(supplier='ASDA', category='Fuel and vehicle')
+        self.assertEqual(self.client.get('/receipts/suppliers?all=1&q=world').get_json(), ['World of Clean'])
+        names=self.client.get('/receipts/suppliers?all=1').get_json()
+        self.assertEqual(set(names), {'World of Clean','ASDA'})
+        self.assertEqual(self.client.get('/receipts/suppliers?all=1&q=%25').get_json(), [])
+
+    def test_money_performance_uses_saved_receipts_and_sent_invoices_only(self):
+        self.login()
+        self.add(supplier='Fuel station', category='Fuel and vehicle')
+        with closing(sqlite3.connect(self.app.config['DATABASE'])) as db, db:
+            db.execute("INSERT INTO customers(id,name,status) VALUES(1,'Example','Booked')")
+            for status, amount, ref in [('Sent',25000,''),('Draft',30000,''),('Sent',50000,'SAMPLE ONLY — NO PAYMENT DUE')]:
+                db.execute("INSERT INTO documents(kind,customer_id,document_date,reference,lines_json,total_pence,created_at,status) VALUES('invoice',1,'2026-11-01',?,'[]',?,1,?)",(ref,amount,status))
+            db.execute("INSERT INTO booking_requests(customer_id,token_hash,appointment_date,appointment_time,expires_at,submitted_at,created_at) VALUES(1,'test','2026-11-10','10:00',1,1,1)")
+        page=self.client.get('/performance/money?period=custom&start=2026-11-01&end=2026-11-30').get_data(as_text=True)
+        self.assertIn('£12.35',page)
+        self.assertIn('£250.00',page)
+        self.assertNotIn('£800.00',page)
+        self.assertIn('not necessarily paid',page)
+        self.assertIn('Google Ads spend',page)
+        self.assertIn('Scheduled appointments',page)
+        self.assertEqual(self.client.get('/performance/money?period=custom&start=2026-12-01&end=2026-11-01').status_code,400)
+
     def test_duplicate_warning_and_confirmation(self):
         self.login()
         self.assertEqual(self.add(supplier='Asda').status_code, 302)

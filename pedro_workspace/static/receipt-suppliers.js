@@ -4,8 +4,6 @@
   const category = document.getElementById('receipt-category');
   const supplier = document.getElementById('receipt-supplier');
   const options = document.getElementById('receipt-supplier-suggestions');
-  const frequent = document.getElementById('receipt-supplier-frequent');
-  const buttons = document.getElementById('receipt-supplier-buttons');
   const usual = document.getElementById('receipt-usual');
   const warning = document.getElementById('receipt-duplicate');
   const checkbox = warning.querySelector('input');
@@ -43,21 +41,23 @@
   });
 
   async function loadSuppliers() {
+    if (document.activeElement !== supplier && !options.contains(document.activeElement)) return;
     const n = ++requestNumber;
-    options.replaceChildren(); buttons.replaceChildren(); frequent.hidden = true;
     try {
       const url = new URL(category.dataset.suppliersUrl, location.origin);
-      url.searchParams.set('category', category.value);
+      url.searchParams.set('all', '1');
+      url.searchParams.set('q', supplier.value.trim());
       const response = await fetch(url, {credentials: 'same-origin'});
       const names = await response.json();
       if (!response.ok || n !== requestNumber || !Array.isArray(names)) return;
+      if (document.activeElement !== supplier && !options.contains(document.activeElement)) return;
+      options.replaceChildren();
       names.forEach(function (name) {
-        const option = document.createElement('option'); option.value = name; options.appendChild(option);
+        const option = document.createElement('button');
+        option.type = 'button'; option.textContent = name; options.appendChild(option);
       });
-      names.slice(0, 5).forEach(function (name) {
-        const button = document.createElement('button'); button.type = 'button'; button.textContent = name; buttons.appendChild(button);
-      });
-      frequent.hidden = names.length === 0;
+      options.hidden = names.length === 0;
+      supplier.setAttribute('aria-expanded', String(names.length > 0));
     } catch (_) {}
   }
   async function findUsual() {
@@ -97,8 +97,28 @@
   category.addEventListener('change', function () { categoryChanged = true; loadSuppliers(); findUsual(); });
   supplier.addEventListener('change', findUsual);
   supplier.addEventListener('blur', findUsual);
-  buttons.addEventListener('click', function (event) {
-    if (event.target.tagName === 'BUTTON') { supplier.value = event.target.textContent; findUsual(); queueCheck(); }
+  supplier.addEventListener('focus', loadSuppliers);
+  supplier.addEventListener('click', loadSuppliers);
+  supplier.addEventListener('input', loadSuppliers);
+  supplier.addEventListener('keydown', function (event) {
+    if (event.key === 'Escape') { options.hidden = true; supplier.setAttribute('aria-expanded', 'false'); }
+    if (event.key === 'ArrowDown' && !options.hidden && options.firstElementChild) { event.preventDefault(); options.firstElementChild.focus(); }
+  });
+  options.addEventListener('click', function (event) {
+    if (event.target.tagName !== 'BUTTON') return;
+    supplier.value = event.target.textContent;
+    ++requestNumber; options.hidden = true; supplier.setAttribute('aria-expanded', 'false');
+    supplier.blur(); findUsual(); queueCheck();
+  });
+  document.addEventListener('focusin', function (event) {
+    if (event.target !== supplier && !options.contains(event.target)) {
+      ++requestNumber; options.hidden = true; supplier.setAttribute('aria-expanded', 'false');
+    }
+  });
+  document.addEventListener('pointerdown', function (event) {
+    if (event.target !== supplier && !options.contains(event.target)) {
+      ++requestNumber; options.hidden = true; supplier.setAttribute('aria-expanded', 'false');
+    }
   });
   ['supplier', 'expense_date', 'amount'].forEach(function (name) { form.elements[name].addEventListener('input', queueCheck); form.elements[name].addEventListener('change', queueCheck); });
 })();

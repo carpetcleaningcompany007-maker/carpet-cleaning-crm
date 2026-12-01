@@ -10,9 +10,8 @@
     <div class="receipt-bill-rows">
       <div class="receipt-bill-row receipt-supplier-field">
         <span class="receipt-row-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.4"/><path d="M5 20v-1.5a7 7 0 0 1 14 0V20z"/></svg></span>
-        <div class="receipt-row-control"><label class="visually-hidden" for="receipt-supplier">Supplier</label><input name="supplier" id="receipt-supplier" list="receipt-supplier-suggestions" maxlength="200" autocomplete="off" value="{{form_data.get('supplier','')}}" placeholder="Who was it from?" required>
-          <datalist id="receipt-supplier-suggestions">{% for suggestion in suggestions %}<option value="{{suggestion}}">{% endfor %}</datalist>
-          <div class="receipt-supplier-frequent" id="receipt-supplier-frequent" {{'hidden' if not suggestions}}><span>Often used:</span><div id="receipt-supplier-buttons">{% for suggestion in suggestions[:5] %}<button type="button">{{suggestion}}</button>{% endfor %}</div></div>
+        <div class="receipt-row-control"><label class="visually-hidden" for="receipt-supplier">Supplier</label><input name="supplier" id="receipt-supplier" maxlength="200" autocomplete="off" aria-autocomplete="list" aria-expanded="false" aria-controls="receipt-supplier-suggestions" value="{{form_data.get('supplier','')}}" placeholder="Who was it from?" required>
+          <div class="receipt-supplier-suggestions" id="receipt-supplier-suggestions" aria-label="Previously used suppliers" hidden></div>
         </div>
       </div>
       <div class="receipt-bill-row">
@@ -35,6 +34,7 @@
 </section>
 <section class="panel receipt-library" id="receipt-library">
   <div class="receipt-list-heading"><div><h2>Saved receipts</h2><p class="receipt-help">{{rows|length}} shown · £{{'%.2f'|format(total_pence / 100)}} total</p></div></div>
+  <p class="receipt-help"><a href="{{url_for('performance_money')}}">View spending and work performance →</a></p>
   <details class="receipt-filters" {{'open' if query or selected_category or supplier or month or tax_year or start or end}}><summary>Search and filter</summary>
     <form method="get" class="receipt-filter">
       <label>Search<input name="q" value="{{query}}" placeholder="Supplier or description"></label>
@@ -56,5 +56,5 @@
     {% if filtered %}<a href="{{url_for('export_receipts')}}">Download all receipts instead</a>{% endif %}
   </div>
 </section>
-<script src="{{url_for('static',filename='receipt-suppliers.js',v=5)}}" defer></script>
+<script src="{{url_for('static',filename='receipt-suppliers.js',v=6)}}" defer></script>
 {% endblock %}

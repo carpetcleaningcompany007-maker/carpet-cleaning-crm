@@ -186,6 +186,13 @@ def register_receipts(app, connection, login_required):
     @app.get('/receipts/suppliers')
     @login_required
     def receipt_suppliers():
+        if request.args.get('all') == '1':
+            query = request.args.get('q', '').strip()[:200]
+            with connection() as db:
+                suggestions = [row[0] for row in db.execute("""SELECT trim(supplier) AS name FROM expense_receipts
+                    WHERE trim(supplier)<>'' AND instr(lower(supplier),lower(?))>0
+                    GROUP BY trim(supplier) COLLATE NOCASE ORDER BY COUNT(*) DESC,MAX(created_at) DESC,name COLLATE NOCASE LIMIT 20""", (query,))]
+            return jsonify(suggestions)
         category = request.args.get('category', '')
         if category not in CATEGORIES: abort(400)
         with connection() as db: suggestions = _supplier_suggestions(db, category)

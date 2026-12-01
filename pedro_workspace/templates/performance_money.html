@@ -1,0 +1,28 @@
+{% extends 'base.html' %}
+{% block title %}Performance{% endblock %}
+{% block content %}
+<div class="performance-page">
+  <div class="perf-intro"><div><p class="perf-kicker">APPOLO CLEANING SERVICES</p><h2>Income &amp; expenses</h2><p>See recorded spending alongside invoices and scheduled work.</p></div></div>
+  {% include '_performance_navigation.html' %}
+  <form method="get" class="report-filters money-filters">
+    <label>Time period<select name="period"><option value="1" {{'selected' if period=='1'}}>Past month</option><option value="2" {{'selected' if period=='2'}}>Past 2 months</option><option value="3" {{'selected' if period=='3'}}>Past 3 months</option><option value="6" {{'selected' if period=='6'}}>Past 6 months</option><option value="12" {{'selected' if period=='12'}}>Past 12 months</option><option value="all" {{'selected' if period=='all'}}>All available dates</option><option value="custom" {{'selected' if period=='custom'}}>Custom dates</option></select></label>
+    <label>From <input type="date" name="start" value="{{start}}"></label><label>To <input type="date" name="end" value="{{end}}"></label><button type="submit">Show</button>
+  </form>
+  <p class="perf-footnote">To choose your own dates, select “Custom dates”. Other choices calculate the dates for you.</p>
+  {% if error %}<p class="receipt-notice" role="alert">{{error}}</p>{% endif %}
+  {% if data %}
+  <p class="report-notice">{{start if start else 'All dates'}} to {{end}} · Figures reflect records saved in this workspace.</p>
+  <div class="perf-stats">
+    <article><span>Receipt spending</span><strong>£{{'{:,.2f}'.format(data.expense.total / 100)}}</strong><small>{{data.expense.count}} recorded receipt{{'' if data.expense.count == 1 else 's'}}</small></article>
+    <article><span>Invoices sent</span><strong>£{{'{:,.2f}'.format(data.invoices.total / 100)}}</strong><small>{{data.invoices.count}} sent invoice{{'' if data.invoices.count == 1 else 's'}} · not necessarily paid</small></article>
+    <article><span>Scheduled appointments</span><strong>{{data.jobs}}</strong><small>With a date and current booked/completed status</small></article>
+    <article><span>Google Ads spend</span><strong>—</strong><small>Not connected</small></article>
+  </div>
+  <section class="perf-card"><div class="perf-card-head"><div><p class="perf-kicker">MONTHLY BREAKDOWN</p><h3>Invoices and receipt spending</h3><p>By invoice date and receipt date</p></div></div>
+  {% if data.chart %}<div class="money-chart">{% for row in data.chart %}<div class="money-month"><strong>{{row.month}}</strong><div><span>Invoices sent <b>£{{'{:,.2f}'.format(row.invoice / 100)}}</b></span><svg viewBox="0 0 100 6" preserveAspectRatio="none" aria-hidden="true"><rect width="100" height="6" rx="3" class="perf-bar-bg"/><rect width="{{row.invoice_pct}}" height="6" rx="3" class="perf-bar-blue"/></svg><span>Receipt spending <b>£{{'{:,.2f}'.format(row.expense / 100)}}</b></span><svg viewBox="0 0 100 6" preserveAspectRatio="none" aria-hidden="true"><rect width="100" height="6" rx="3" class="perf-bar-bg"/><rect width="{{row.expense_pct}}" height="6" rx="3" class="perf-bar-teal"/></svg></div></div>{% endfor %}</div>{% else %}<p class="receipt-empty">No sent invoices or saved receipts in this period yet.</p>{% endif %}
+  </section>
+  <section class="perf-card"><h3>Receipt spending by category</h3>{% if data.categories %}<div class="money-categories">{% for row in data.categories %}<div><span>{{category_labels.get(row.category,row.category)}} <small>({{row.count}})</small></span><strong>£{{'{:,.2f}'.format(row.total / 100)}}</strong></div>{% endfor %}</div>{% else %}<p class="receipt-empty">No receipts recorded in this period.</p>{% endif %}<a href="{{url_for('receipts')}}">Open receipt library →</a></section>
+  <p class="perf-footnote">Sent invoices are not confirmed payments. Drafts and sample invoices are excluded. Appointment counts exclude jobs without a saved appointment date and use each customer’s current job status. Receipt spending includes only uploaded receipts; it does not include Google Ads spend unless recorded as an expense. This is not a profit calculation.</p>
+  {% endif %}
+</div>
+{% endblock %}

@@ -124,6 +124,12 @@
 .workspace-nav.is-reordering .nav-move-controls button:disabled{opacity:.3;cursor:default}
 .workspace-nav.is-reordering .workspace-nav-item>a{padding-left:5px;padding-right:4px}
 .workspace-nav .is-dragging{opacity:.55;background:#3c5673}
+.receipt-supplier-suggestions{max-height:210px;overflow-y:auto;background:#fff;border:1px solid #d7e1e9;border-radius:7px;box-shadow:0 4px 12px #14284014;margin:0 12px 9px 0}
+.receipt-supplier-suggestions[hidden]{display:none}
+.receipt-supplier-suggestions button{display:block;width:100%;background:#fff;color:#1d4f62;border-radius:0;text-align:left;font-size:15px;font-weight:500;padding:11px 12px;border-bottom:1px solid #edf1f5}
+.receipt-supplier-suggestions button:last-child{border-bottom:0}
+.receipt-supplier-suggestions button:hover,.receipt-supplier-suggestions button:focus-visible{background:#eef7f5}
+.money-filters{flex-wrap:wrap;align-items:end}.money-filters label{min-width:140px}.money-filters input,.money-filters select{width:100%;min-height:42px}.money-chart{display:grid;gap:18px;margin-top:20px}.money-month{display:grid;grid-template-columns:75px 1fr;gap:15px;font-size:13px}.money-month span{display:flex;justify-content:space-between;gap:12px;color:#63748b}.money-month svg{display:block;width:100%;height:8px;margin:5px 0 10px}.money-categories{margin:16px 0}.money-categories>div{display:flex;justify-content:space-between;gap:15px;border-bottom:1px solid #edf1f5;padding:10px 0;font-size:14px}.money-categories small{color:#78899a}.money-categories strong{white-space:nowrap}@media(max-width:700px){.money-filters{display:grid;grid-template-columns:1fr 1fr}.money-filters label{min-width:0}.money-filters label:first-child,.money-filters button{grid-column:1/-1}.money-month{grid-template-columns:60px 1fr;gap:9px}}
 .nav-reorder-toggle{margin:12px 0 0;padding:7px 10px;background:transparent;color:#bdd0e1;font-size:12px;font-weight:600;text-decoration:underline}
 .nav-reorder-toggle:disabled{opacity:.6}
 .nav-reorder-status{display:block;color:#bfd2df;font-size:11px;line-height:1.4;padding:2px 8px}

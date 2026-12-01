@@ -1,5 +1,5 @@
 """Pedro's isolated workspace, mounted beneath the existing CRM service."""
-import csv, io, json, os, secrets, sqlite3, tempfile, time, hashlib, threading, smtplib, ssl, re, html
+import csv, io, json, os, secrets, sqlite3, tempfile, time, hashlib, threading, smtplib, ssl, re, html, calendar
 from email.message import EmailMessage
 from email.utils import formataddr
 from datetime import datetime, timezone
@@ -13,7 +13,7 @@ from werkzeug.security import check_password_hash, generate_password_hash
 from .import_formspree import import_formspree
 from .import_whatconverts import import_leads
 from .performance_reports import build_reports
-from .receipts import register_receipts, backup_reminder_due
+from .receipts import register_receipts, backup_reminder_due, CATEGORY_LABELS
 ROOT = Path(__file__).resolve().parent
 NAVIGATION = (
     ('dashboard', 'Dashboard'), ('customers', 'Enquiries'), ('jobs', 'Jobs'),
@@ -241,6 +241,51 @@ def create_app(test_config=None):
             item['x']=60+i*112
             item['y']=round(196-150*item['count']/trend_max,2)
         return render_template('performance_report.html',report=report,title=labels[report],labels=labels,period=period,origin=origin,data=data,rows=rows,barmax=max([1]+[v for _,v in rows]),paid_count=len(paid) if report=='ads' else 0,trend=trend,trend_max=trend_max,trend_total=sum(item['count'] for item in trend))
+
+    @app.get('/performance/money')
+    @login_required
+    def performance_money():
+        today = datetime.now(ZoneInfo('Europe/London')).date()
+        period = request.args.get('period', '2')
+        if period not in ('1','2','3','6','12','all','custom'): abort(400)
+        start, end = '', today.isoformat()
+        if period == 'custom':
+            start, end = request.args.get('start',''), request.args.get('end','')
+            try:
+                start_date = datetime.strptime(start, '%Y-%m-%d').date()
+                end_date = datetime.strptime(end, '%Y-%m-%d').date()
+                if start_date.isoformat() != start or end_date.isoformat() != end or start_date > end_date: raise ValueError()
+            except (ValueError, TypeError):
+                return render_template('performance_money.html', report='money', period=period, start=start, end=end, error='Please choose a valid start and end date.', data=None), 400
+        elif period != 'all':
+            month_index = today.year * 12 + today.month - 1 - int(period)
+            year, month = divmod(month_index, 12)
+            start = today.replace(year=year, month=month + 1, day=min(today.day, calendar.monthrange(year, month + 1)[1])).isoformat()
+        def date_clause(field):
+            clauses, args = [], []
+            if start: clauses.append(field + '>=?'); args.append(start)
+            if end: clauses.append(field + '<=?'); args.append(end)
+            return (' AND '.join(clauses) if clauses else '1=1'), args
+        expense_where, expense_args = date_clause('expense_date')
+        invoice_where, invoice_args = date_clause('document_date')
+        appointment_where, appointment_args = date_clause('b.appointment_date')
+        with connection() as db:
+            expense = dict(db.execute('SELECT COUNT(*) AS count, COALESCE(SUM(amount_pence),0) AS total FROM expense_receipts WHERE '+expense_where, expense_args).fetchone())
+            invoices = dict(db.execute("SELECT COUNT(*) AS count, COALESCE(SUM(total_pence),0) AS total FROM documents WHERE kind='invoice' AND status='Sent' AND reference!='SAMPLE ONLY — NO PAYMENT DUE' AND "+invoice_where, invoice_args).fetchone())
+            jobs = db.execute("SELECT COUNT(*) FROM booking_requests b JOIN customers c ON c.id=b.customer_id WHERE b.submitted_at IS NOT NULL AND c.status IN ('Booked','Completed') AND "+appointment_where, appointment_args).fetchone()[0]
+            categories = [dict(row) for row in db.execute('SELECT category,COUNT(*) AS count,SUM(amount_pence) AS total FROM expense_receipts WHERE '+expense_where+' GROUP BY category ORDER BY total DESC,category', expense_args)]
+            expense_months = list(db.execute("SELECT substr(expense_date,1,7) AS month,SUM(amount_pence) AS total FROM expense_receipts WHERE "+expense_where+" GROUP BY month ORDER BY month", expense_args))
+            invoice_months = list(db.execute("SELECT substr(document_date,1,7) AS month,SUM(total_pence) AS total FROM documents WHERE kind='invoice' AND status='Sent' AND reference!='SAMPLE ONLY — NO PAYMENT DUE' AND "+invoice_where+" GROUP BY month ORDER BY month", invoice_args))
+        monthly = {}
+        for row in expense_months: monthly.setdefault(row['month'], {'expense':0,'invoice':0})['expense'] = row['total']
+        for row in invoice_months: monthly.setdefault(row['month'], {'expense':0,'invoice':0})['invoice'] = row['total']
+        max_value = max([1] + [max(item['expense'],item['invoice']) for item in monthly.values()])
+        chart = [{'month':key, 'expense':value['expense'], 'invoice':value['invoice'],
+                  'expense_pct':round(value['expense']*100/max_value,2), 'invoice_pct':round(value['invoice']*100/max_value,2)}
+                 for key,value in sorted(monthly.items(), reverse=True)]
+        return render_template('performance_money.html', report='money', period=period, start=start, end=end,
+            data={'expense':expense,'invoices':invoices,'jobs':jobs,'categories':categories,'chart':chart},
+            category_labels=CATEGORY_LABELS)
 
     @app.get('/terms-privacy')
     @login_required
