@@ -13,6 +13,7 @@ from werkzeug.security import check_password_hash, generate_password_hash
 from .import_formspree import import_formspree
 from .import_whatconverts import import_leads
 from .performance_reports import build_reports
+from .website_sync import import_website_submission, marketing_source
 from .receipts import register_receipts, backup_reminder_due, CATEGORY_LABELS
 ROOT = Path(__file__).resolve().parent
 NAVIGATION = (
@@ -104,7 +105,23 @@ def create_app(test_config=None):
         if request.path.startswith('/receipts'):
             request.max_content_length = 11 * 1024 * 1024
         session.setdefault('csrf',secrets.token_urlsafe(32))
-        if request.method == 'POST' and not secrets.compare_digest(session['csrf'],request.form.get('csrf','')): abort(400)
+        if request.method == 'POST' and request.endpoint != 'website_sync' and not secrets.compare_digest(session['csrf'],request.form.get('csrf','')): abort(400)
+
+    @app.post('/integrations/website-enquiry')
+    def website_sync():
+        expected = os.environ.get('PEDRO_WEBSITE_SYNC_KEY', '')
+        supplied = request.headers.get('X-Website-Sync-Key', '')
+        if len(expected) < 32 or not secrets.compare_digest(expected, supplied):
+            abort(403)
+        if not request.is_json:
+            abort(400)
+        try:
+            with connection() as db:
+                db.execute('BEGIN IMMEDIATE')
+                result = import_website_submission(db, request.get_json())
+        except (ValueError, TypeError):
+            abort(400)
+        return jsonify(status=result)
     @app.after_request
     def headers(response):
         response.headers.update({'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','X-Frame-Options':'DENY','Referrer-Policy':'same-origin','Content-Security-Policy':"default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'"})
@@ -328,7 +345,7 @@ def create_app(test_config=None):
             return redirect(url_for('customers'))
         query=request.args.get('q','').strip()[:200]
         source=request.args.get('source','all')
-        if source not in ('all','whatconverts','website','other'): source='all'
+        if source not in ('all','whatconverts','website','google_ads','other'): source='all'
         origin_search=''.join(query.lower().split()) in ('whatconverts','transferredfromwhatconverts')
         text_query='' if origin_search else query
         with connection() as db:
@@ -338,12 +355,19 @@ def create_app(test_config=None):
                 WHERE (c.name LIKE ? OR c.email LIKE ? OR c.phone LIKE ? OR c.notes LIKE ?) ORDER BY c.name COLLATE NOCASE""",tuple('%'+text_query+'%' for _ in range(4)))]
             by_id={r['id']:r for r in rows}
             for r in rows: r['whatconverts_summary']=[]
+            for r in rows: r['google_ads']=False
+            for lead in db.execute('SELECT customer_id,raw_json FROM formspree_imports'):
+                try: fields=json.loads(lead['raw_json'])
+                except (TypeError, ValueError): continue
+                if lead['customer_id'] in by_id and isinstance(fields,dict) and marketing_source(fields)=='Google Ads':
+                    by_id[lead['customer_id']]['google_ads']=True
             for lead in db.execute('SELECT customer_id,lead_date,lead_type,raw_json FROM whatconverts_leads ORDER BY lead_date DESC'):
                 if lead['customer_id'] in by_id:
                     by_id[lead['customer_id']]['whatconverts_summary'].append({'date':lead['lead_date'], 'type':lead['lead_type'], 'details':whatconverts_details(lead['raw_json'])})
         if origin_search: rows=[r for r in rows if r['has_whatconverts']]
         if source=='whatconverts': rows=[r for r in rows if r['has_whatconverts']]
         elif source=='website': rows=[r for r in rows if r['has_website']]
+        elif source=='google_ads': rows=[r for r in rows if r['google_ads']]
         elif source=='other': rows=[r for r in rows if not r['has_website'] and not r['has_whatconverts']]
         return render_template('customers.html', rows=rows,query=query,source=source)
     @app.get('/jobs')
@@ -382,7 +406,7 @@ def create_app(test_config=None):
             for item in db.execute('SELECT raw_json,flag FROM formspree_imports WHERE customer_id=?',(customer_id,)):
                 try:
                     content=json.loads(item['raw_json'])
-                    if isinstance(content,dict): website_leads.append({'data':content,'flag':item['flag']})
+                    if isinstance(content,dict): website_leads.append({'data':content,'flag':item['flag'],'marketing_source':marketing_source(content)})
                 except (TypeError,ValueError): pass
             imported_leads=[dict(r) for r in db.execute('SELECT lead_date,lead_type,marketing_source,campaign,keyword,quote_value,sales_value,review_flag,raw_json FROM whatconverts_leads WHERE customer_id=? ORDER BY lead_date DESC',(customer_id,))]
             for lead in imported_leads: lead['details']=whatconverts_details(lead['raw_json'])

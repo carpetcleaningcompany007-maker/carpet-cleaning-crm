@@ -3,6 +3,7 @@ import json
 from collections import Counter
 from datetime import date, timedelta
 from decimal import Decimal, InvalidOperation
+from .website_sync import marketing_source
 
 
 def _read_json(raw, fallback):
@@ -31,7 +32,8 @@ def build_reports(db, period, origin, today):
         for r in db.execute('SELECT raw_json,flag FROM formspree_imports'):
             f=_read_json(r['raw_json'], {})
             if not isinstance(f,dict): continue
-            records.append({'origin':'Website / Formspree','date':_date(f.get('_date')),'type':'Form', 'source':'Not recorded','medium':'Not recorded','campaign':'Not recorded','keyword':'Not recorded','landing':'Not recorded','quote':None,'sales':None,'answer':'Not recorded','flag':r['flag']})
+            paid=marketing_source(f)=='Google Ads'
+            records.append({'origin':'Website / Formspree','date':_date(f.get('_date')),'type':'Form', 'source':'google' if paid else 'Not recorded','medium':'cpc' if paid else 'Not recorded','campaign':f.get('utm_campaign') or 'Not recorded','keyword':f.get('utm_term') or 'Not recorded','landing':f.get('landing_page') or 'Not recorded','quote':None,'sales':None,'answer':'Not recorded','flag':r['flag']})
     if origin in ('all','whatconverts'):
         for r in db.execute('SELECT * FROM whatconverts_leads'):
             pairs=_read_json(r['raw_json'],[])
