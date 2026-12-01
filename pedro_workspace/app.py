@@ -13,7 +13,7 @@ from werkzeug.security import check_password_hash, generate_password_hash
 from .import_formspree import import_formspree
 from .import_whatconverts import import_leads
 from .performance_reports import build_reports
-from .website_sync import import_website_submission, marketing_source
+from .website_sync import import_website_submission, marketing_source, authorized_google_identity
 from .receipts import register_receipts, backup_reminder_due, CATEGORY_LABELS
 ROOT = Path(__file__).resolve().parent
 NAVIGATION = (
@@ -111,7 +111,8 @@ def create_app(test_config=None):
     def website_sync():
         expected = os.environ.get('PEDRO_WEBSITE_SYNC_KEY', '')
         supplied = request.headers.get('X-Website-Sync-Key', '')
-        if len(expected) < 32 or not secrets.compare_digest(expected, supplied):
+        shared_key_ok = len(expected) >= 32 and secrets.compare_digest(expected, supplied)
+        if not shared_key_ok and not authorized_google_identity(request.headers.get('Authorization', '')):
             abort(403)
         if not request.is_json:
             abort(400)

@@ -1,8 +1,27 @@
 """Import form submissions from Felix's private Formspree spreadsheet."""
 import json
 import re
+import os
 
 from .import_whatconverts import digits
+
+
+def authorized_google_identity(authorization):
+    """Only the configured Apps Script audience and Google account may sync."""
+    audience = os.environ.get('PEDRO_SYNC_GOOGLE_AUDIENCE', '').strip()
+    subject = os.environ.get('PEDRO_SYNC_GOOGLE_SUBJECT', '').strip()
+    if not audience or not subject or not authorization.startswith('Bearer '):
+        return False
+    token = authorization[7:]
+    if not token or len(token) > 8192:
+        return False
+    try:
+        from google.auth.transport.requests import Request
+        from google.oauth2.id_token import verify_oauth2_token
+        claims = verify_oauth2_token(token, Request(), audience=audience)
+        return claims.get('sub') == subject
+    except Exception:
+        return False
 
 
 def marketing_source(fields):
