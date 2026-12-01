@@ -8,6 +8,60 @@ from werkzeug.wrappers import Response
 from pedro_workspace.app import create_app
 
 class DocumentsTest(unittest.TestCase):
+    def test_deleted_documents_are_recoverable_private_and_keep_sent_snapshot(self):
+        with tempfile.TemporaryDirectory() as folder:
+            db_path=Path(folder)/'pedro.db'
+            app=create_app({'TESTING':True,'SECRET_KEY':'test','ADMIN_PASSWORD_HASH':generate_password_hash('password'),'DATABASE':str(db_path),'SESSION_COOKIE_SECURE':False,'MAIL_SENDER':lambda *args:None})
+            client=Client(DispatcherMiddleware(Response('parent'),{'/pedro':app}),Response)
+            self.assertEqual(client.post('/pedro/documents/invoice/1/delete',data={'csrf':'bad'}).status_code,400)
+            csrf=re.search(rb'name="csrf" value="([^"]+)',client.get('/pedro/login').data).group(1).decode()
+            client.post('/pedro/login',data={'username':'pedro','password':'password','csrf':csrf})
+            csrf=re.search(rb'name="csrf" value="([^"]+)',client.get('/pedro/customers').data).group(1).decode()
+            client.post('/pedro/customers',data={'csrf':csrf,'name':'Example','email':'example@example.test'})
+            for kind in ('quote','invoice'):
+                created=client.post('/pedro/documents/'+kind+'/new',data={'csrf':csrf,'customer_id':'1','document_date':'2026-12-01','due_date':'2026-12-02','description':'Cleaning','quantity':'1','unit_price':'80'})
+                url=created.headers['Location']
+                doc=client.get(url)
+                self.assertIn(b'1 Dec 2026',doc.data)
+                self.assertIn(b'Delete '+kind.encode(),doc.data)
+                self.assertEqual(client.get(url+'/delete').status_code,405)
+                self.assertEqual(client.post(url+'/delete',data={'csrf':'bad'}).status_code,400)
+                if kind=='invoice':
+                    with closing(sqlite3.connect(db_path)) as db:
+                        db.execute("UPDATE documents SET status='Sent',pdf_snapshot=? WHERE kind='invoice'",(b'%PDF-saved-original',));db.commit()
+                    money='/pedro/performance/money?period=custom&start=2026-12-01&end=2026-12-31'
+                    self.assertIn(b'1 sent invoice',client.get(money).data)
+                self.assertEqual(client.post(url+'/delete',data={'csrf':csrf}).status_code,302)
+                self.assertEqual(client.get(url).status_code,404)
+                self.assertEqual(client.get(url+'/pdf').status_code,404)
+                self.assertNotIn(b'Example',client.get('/pedro/documents/'+kind).data)
+                self.assertIn(b'Example',client.get('/pedro/documents/'+kind+'?deleted=1').data)
+                if kind=='invoice': self.assertIn(b'0 sent invoices',client.get(money).data)
+                self.assertEqual(client.post(url+'/restore',data={'csrf':csrf}).status_code,302)
+                self.assertEqual(client.get(url).status_code,200)
+                if kind=='invoice':
+                    self.assertEqual(client.get(url+'/pdf').data,b'%PDF-saved-original')
+                    self.assertIn(b'1 sent invoice',client.get(money).data)
+            with closing(sqlite3.connect(db_path)) as db:
+                db.execute("UPDATE documents SET status='Sending' WHERE kind='quote'");db.commit()
+            self.assertEqual(client.post('/pedro/documents/quote/1/delete',data={'csrf':csrf}).status_code,302)
+            self.assertEqual(client.get('/pedro/documents/quote/1').status_code,200)
+
+    def test_pdf_handles_multiple_pages_and_long_references(self):
+        with tempfile.TemporaryDirectory() as folder:
+            app=create_app({'TESTING':True,'SECRET_KEY':'test','ADMIN_PASSWORD_HASH':generate_password_hash('password'),'DATABASE':str(Path(folder)/'pedro.db'),'SESSION_COOKIE_SECURE':False})
+            client=Client(DispatcherMiddleware(Response('parent'),{'/pedro':app}),Response)
+            csrf=re.search(rb'name="csrf" value="([^"]+)',client.get('/pedro/login').data).group(1).decode()
+            client.post('/pedro/login',data={'username':'pedro','password':'password','csrf':csrf})
+            csrf=re.search(rb'name="csrf" value="([^"]+)',client.get('/pedro/customers').data).group(1).decode()
+            client.post('/pedro/customers',data={'csrf':csrf,'name':'Example','email':'example@example.test'})
+            for kind in ('invoice','quote'):
+                response=client.post('/pedro/documents/'+kind+'/new',data={'csrf':csrf,'customer_id':'1','document_date':'2026-12-01','due_date':'2026-12-02','reference':'A'*200,'address':'Long Road\nOxford','notes':'Thank you for your custom.','description':['Carpet and upholstery cleaning '*8]*20,'quantity':['1']*20,'unit_price':['10']*20})
+                self.assertEqual(response.status_code,302)
+                pdf=client.get(response.headers['Location']+'/pdf')
+                self.assertEqual(pdf.status_code,200)
+                self.assertTrue(pdf.data.startswith(b'%PDF'))
+
     def test_setup_checklist_and_invoice_payment_details(self):
         with tempfile.TemporaryDirectory() as folder:
             app=create_app({'TESTING':True,'SECRET_KEY':'test','ADMIN_PASSWORD_HASH':generate_password_hash('password'),'DATABASE':str(Path(folder)/'pedro.db'),'SESSION_COOKIE_SECURE':False})

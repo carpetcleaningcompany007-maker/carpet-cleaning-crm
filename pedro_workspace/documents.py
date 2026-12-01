@@ -8,13 +8,24 @@ from flask import abort, flash, redirect, render_template, request, url_for, sen
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import getSampleStyleSheet
-from reportlab.lib.enums import TA_CENTER
+from reportlab.lib.enums import TA_CENTER, TA_RIGHT
 from reportlab.lib.units import mm
 from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle, Image
 from pathlib import Path
 
 
+def display_date(value):
+    if not value:
+        return ''
+    try:
+        day = date.fromisoformat(value)
+        return f'{day.day} {day.strftime("%b %Y")}'
+    except (TypeError, ValueError):
+        return value
+
+
 def register_documents(app, connection, login_required, send_message, email_html):
+    app.jinja_env.filters['document_date'] = display_date
     def kind_label(kind):
         if kind not in ('quote','invoice'): abort(404)
         return 'Quote' if kind=='quote' else 'Invoice'
@@ -23,9 +34,33 @@ def register_documents(app, connection, login_required, send_message, email_html
     @login_required
     def documents(kind):
         label=kind_label(kind)
+        deleted = request.args.get('deleted') == '1'
         with connection() as db:
-            rows=[dict(r) for r in db.execute('SELECT d.*,c.name FROM documents d JOIN customers c ON c.id=d.customer_id WHERE d.kind=? ORDER BY d.id DESC',(kind,))]
-        return render_template('documents.html',kind=kind,label=label,rows=rows)
+            condition = 'IS NOT NULL' if deleted else 'IS NULL'
+            rows=[dict(r) for r in db.execute(f'SELECT d.*,c.name FROM documents d JOIN customers c ON c.id=d.customer_id WHERE d.kind=? AND d.deleted_at {condition} ORDER BY d.id DESC',(kind,))]
+        return render_template('documents.html',kind=kind,label=label,rows=rows,deleted=deleted)
+
+    @app.post('/documents/<kind>/<int:document_id>/delete')
+    @login_required
+    def document_delete(kind, document_id):
+        label=kind_label(kind)
+        with connection() as db:
+            changed=db.execute("UPDATE documents SET deleted_at=? WHERE id=? AND kind=? AND deleted_at IS NULL AND status!='Sending'",(int(time.time()),document_id,kind)).rowcount
+        if not changed:
+            flash('This document is unavailable or is being sent. Please try again later.')
+        else:
+            flash(label+' moved to deleted documents. You can restore it if needed.')
+        return redirect(url_for('documents',kind=kind))
+
+    @app.post('/documents/<kind>/<int:document_id>/restore')
+    @login_required
+    def document_restore(kind, document_id):
+        label=kind_label(kind)
+        with connection() as db:
+            changed=db.execute('UPDATE documents SET deleted_at=NULL WHERE id=? AND kind=? AND deleted_at IS NOT NULL',(document_id,kind)).rowcount
+        if not changed: abort(404)
+        flash(label+' restored.')
+        return redirect(url_for('documents',kind=kind,deleted=1))
 
     @app.route('/documents/<kind>/new',methods=['GET','POST'])
     @app.route('/documents/<kind>/<int:document_id>/edit',methods=['GET','POST'])
@@ -34,7 +69,7 @@ def register_documents(app, connection, login_required, send_message, email_html
         label=kind_label(kind)
         with connection() as db:
             customers=[dict(r) for r in db.execute('SELECT id,name,email FROM customers ORDER BY name COLLATE NOCASE')]
-            current=db.execute('SELECT * FROM documents WHERE id=? AND kind=?',(document_id,kind)).fetchone() if document_id else None
+            current=db.execute('SELECT * FROM documents WHERE id=? AND kind=? AND deleted_at IS NULL',(document_id,kind)).fetchone() if document_id else None
             if document_id and not current: abort(404)
             if current and current['status'] != 'Draft' and request.method=='POST':
                 flash('This document was already sent or is being processed. Create a new draft for changes.'); return redirect(url_for('document_preview',kind=kind,document_id=document_id))
@@ -59,7 +94,8 @@ def register_documents(app, connection, login_required, send_message, email_html
                     reference=request.form.get('reference','').strip()[:255]; address=request.form.get('address','').strip()[:1000]; notes=request.form.get('notes','').strip()[:3000]
                     values=(customer_id,document_date,due_date,reference,address,notes,json.dumps(lines,ensure_ascii=False),total)
                     if current:
-                        db.execute('UPDATE documents SET customer_id=?,document_date=?,due_date=?,reference=?,address=?,notes=?,lines_json=?,total_pence=? WHERE id=? AND kind=?',values+(document_id,kind))
+                        updated=db.execute("UPDATE documents SET customer_id=?,document_date=?,due_date=?,reference=?,address=?,notes=?,lines_json=?,total_pence=? WHERE id=? AND kind=? AND status='Draft' AND deleted_at IS NULL",values+(document_id,kind))
+                        if not updated.rowcount: abort(409)
                     else:
                         document_id=db.execute('INSERT INTO documents(customer_id,document_date,due_date,reference,address,notes,lines_json,total_pence,kind,created_at) VALUES(?,?,?,?,?,?,?,?,?,?)',values+(kind,int(time.time()))).lastrowid
                     flash(label+' saved as a draft.')
@@ -82,48 +118,57 @@ def register_documents(app, connection, login_required, send_message, email_html
     def document_preview(kind,document_id):
         label=kind_label(kind)
         with connection() as db:
-            row=db.execute('SELECT d.*,c.name,c.email,c.phone FROM documents d JOIN customers c ON c.id=d.customer_id WHERE d.id=? AND d.kind=?',(document_id,kind)).fetchone()
+            row=db.execute('SELECT d.*,c.name,c.email,c.phone FROM documents d JOIN customers c ON c.id=d.customer_id WHERE d.id=? AND d.kind=? AND d.deleted_at IS NULL',(document_id,kind)).fetchone()
         if not row: abort(404)
         item=dict(row); item['lines']=json.loads(item['lines_json'])
         return render_template('document_preview.html',kind=kind,label=label,document=item)
 
     def find_document(db,kind,document_id):
-        row=db.execute('SELECT d.*,c.name,c.email,c.phone FROM documents d JOIN customers c ON c.id=d.customer_id WHERE d.id=? AND d.kind=?',(document_id,kind)).fetchone()
+        row=db.execute('SELECT d.*,c.name,c.email,c.phone FROM documents d JOIN customers c ON c.id=d.customer_id WHERE d.id=? AND d.kind=? AND d.deleted_at IS NULL',(document_id,kind)).fetchone()
         if not row: abort(404)
         item=dict(row);item['lines']=json.loads(item['lines_json']);return item
 
     def make_pdf(item,kind,business):
         label=kind_label(kind); stream=io.BytesIO()
         styles=getSampleStyleSheet(); normal=styles['BodyText']
-        normal.fontName='Helvetica'; normal.fontSize=9; normal.leading=14; normal.textColor=colors.HexColor('#263548')
-        def para(value): return Paragraph(escape(str(value or '')).replace('\n','<br/>'),normal)
-        def bold(value): return Paragraph('<b>'+escape(str(value or ''))+'</b>',normal)
-        centered=styles['BodyText'].clone('CenteredPrice'); centered.alignment=TA_CENTER
-        def middle(value, strong=False):
-            text=escape(str(value or ''))
-            return Paragraph('<b>'+text+'</b>' if strong else text,centered)
-        def field(name,value): return [bold(name),para(value),Spacer(1,3*mm)]
+        normal.fontName='Helvetica'; normal.fontSize=9; normal.leading=13; normal.spaceBefore=0; normal.spaceAfter=0; normal.textColor=colors.HexColor('#172337')
+        right=normal.clone('BusinessRight'); right.alignment=TA_RIGHT; right.wordWrap='CJK'
+        center=normal.clone('PriceCenter'); center.alignment=TA_CENTER
+        heading=normal.clone('DocumentHeading'); heading.fontName='Helvetica-Bold'; heading.fontSize=20; heading.leading=24; heading.alignment=TA_RIGHT
+        small=normal.clone('MetadataLabel'); small.fontSize=8; small.leading=11
+        strong=normal.clone('MetadataValue'); strong.fontName='Helvetica-Bold'; strong.fontSize=10; strong.leading=13; strong.wordWrap='CJK'
+        def para(value, style=normal, bold=False):
+            text=escape(str(value or '')).replace('\n','<br/>')
+            return Paragraph('<b>'+text+'</b>' if bold else text,style)
+        def bold(value): return para(value,bold=True)
         number=('Q' if kind=='quote' else 'INV')+'-'+str(item['id']).zfill(4)
-        title=styles['Title'];title.fontName='Helvetica';title.fontSize=24;title.leading=28;title.alignment=0;title.textColor=colors.HexColor('#1d2b3e')
-        left=[Paragraph(label.upper(),title),Spacer(1,3*mm),bold(item['name']),para(item['address'])]
-        meta=field(label+' date',item['document_date'])+field(label+' number',number)
-        if item['due_date']: meta+=field('Due date',item['due_date'])
-        if item['reference']: meta+=field('Reference',item['reference'])
-        logo=Image(str(Path(__file__).parent/'static'/'appolo-skyline-logo.png'),width=25*mm,height=26.7*mm,mask='auto')
-        details=[logo,Spacer(1,2*mm),bold(business['business_name']),para('\n'.join(x for x in (business['address'],business['phone'],business['business_email'],business['website']) if x))]
-        story=[Table([[left,meta,details]],colWidths=[65*mm,52*mm,58*mm],style=TableStyle([('VALIGN',(0,0),(-1,-1),'TOP'),('LEFTPADDING',(0,0),(-1,-1),0),('RIGHTPADDING',(0,0),(-1,-1),8)])),Spacer(1,12*mm)]
-        rows=[[bold('Description'),middle('Qty',True),middle('Unit price',True),middle('Total',True)]]
+        logo=Image(str(Path(__file__).parent/'static'/'appolo-skyline-logo.png'),width=23*mm,height=24.56*mm,mask='auto')
+        plain=[('VALIGN',(0,0),(-1,-1),'TOP'),('LEFTPADDING',(0,0),(-1,-1),0),('RIGHTPADDING',(0,0),(-1,-1),0)]
+        story=[Table([[logo,para(label,heading)]],colWidths=[40*mm,136*mm],style=TableStyle(plain)),Spacer(1,7*mm)]
+        customer=[bold('Bill to' if kind=='invoice' else 'Prepared for'),para(item['name']),para(item['address'])]
+        details=[para(business['business_name'],right)]
+        details += [para(x,right) for x in (business['address'],business['phone'],business['business_email'],business['website']) if x]
+        story += [Table([[customer,details]],colWidths=[88*mm,88*mm],style=TableStyle(plain)),Spacer(1,8*mm)]
+        fields=[('Total', '£%.2f'%(item['total_pence']/100))]
+        if kind=='invoice' and item['due_date']: fields.append(('Due date',display_date(item['due_date'])))
+        fields += [('Issue date',display_date(item['document_date'])),(label+' number',number)]
+        if item['reference']: fields.append(('Reference',item['reference']))
+        width=176*mm/len(fields)
+        metadata=Table([[[para(key,small),para(value,strong)] for key,value in fields]],colWidths=[width]*len(fields),style=TableStyle(plain+[('RIGHTPADDING',(0,0),(-2,-1),8),('BOTTOMPADDING',(0,0),(-1,-1),12),('LINEBELOW',(0,0),(-1,-1),0.8,colors.HexColor('#263548'))]))
+        story.extend([metadata,Spacer(1,3*mm)])
+        rows=[[para('Service description'),para('Quantity',center),para('Price',center),para('Amount',center)]]
         for line in item['lines']:
-            rows.append([para(line['description']),middle(line['quantity']),middle('£%.2f'%(line['unit_pence']/100)),middle('£%.2f'%(line['total_pence']/100))])
-        table=Table(rows,colWidths=[90*mm,17*mm,34*mm,34*mm],repeatRows=1)
-        table.setStyle(TableStyle([('VALIGN',(0,0),(-1,-1),'TOP'),('LINEBELOW',(0,0),(-1,0),0.8,colors.HexColor('#2c3846')),('LINEBELOW',(0,1),(-1,-1),0.3,colors.HexColor('#d8dde2')),('TOPPADDING',(0,0),(-1,-1),9),('BOTTOMPADDING',(0,0),(-1,-1),9)]));story.append(table)
-        total_table=Table([[bold('TOTAL GBP'),bold('£%.2f'%(item['total_pence']/100))]],colWidths=[40*mm,35*mm],hAlign='RIGHT',style=TableStyle([('LINEABOVE',(0,0),(-1,0),0.8,colors.HexColor('#2c3846')),('TOPPADDING',(0,0),(-1,-1),10),('BOTTOMPADDING',(0,0),(-1,-1),10)]))
-        story.extend([Spacer(1,5*mm),total_table,Spacer(1,5*mm)])
-        if item['notes']: story.extend([bold('Notes'),Spacer(1,2*mm),para(item['notes']),Spacer(1,5*mm)])
+            rows.append([para(line['description']),para(line['quantity'],center),para('£%.2f'%(line['unit_pence']/100),center),para('£%.2f'%(line['total_pence']/100),center)])
+        table=Table(rows,colWidths=[95*mm,23*mm,29*mm,29*mm],repeatRows=1)
+        table.setStyle(TableStyle([('VALIGN',(0,0),(-1,-1),'TOP'),('LINEBELOW',(0,0),(-1,-1),0.35,colors.HexColor('#c6ccd3')),('TOPPADDING',(0,0),(-1,-1),7),('BOTTOMPADDING',(0,0),(-1,-1),7),('LEFTPADDING',(0,0),(-1,-1),0),('RIGHTPADDING',(0,0),(-1,-1),4)]));story.append(table)
+        payment=[]
         if kind=='invoice' and item['reference']!='SAMPLE ONLY — NO PAYMENT DUE' and all(business.get(k) for k in ('bank_account_name','bank_sort_code','bank_account_number')):
-            story.extend([bold('How to pay'),Spacer(1,2*mm),para('Bank transfer\nAccount name: '+business['bank_account_name']+'\nSort code: '+business['bank_sort_code']+'\nAccount number: '+business['bank_account_number']+'\nReference: '+number),Spacer(1,5*mm)])
+            payment=[bold('How to pay'),para('Bank transfer\nAccount name: '+business['bank_account_name']+'\nSort code: '+business['bank_sort_code']+'\nAccount number: '+business['bank_account_number']+'\nReference: '+number)]
+        total_table=Table([[para('Subtotal'),para('£%.2f'%(item['total_pence']/100),right)],[bold('Total GBP'),para('£%.2f'%(item['total_pence']/100),right,True)]],colWidths=[28*mm,27*mm],style=TableStyle([('LINEBELOW',(0,0),(-1,0),0.35,colors.HexColor('#c6ccd3')),('TOPPADDING',(0,0),(-1,-1),8),('BOTTOMPADDING',(0,0),(-1,-1),8),('LEFTPADDING',(0,0),(-1,-1),0),('RIGHTPADDING',(0,0),(-1,-1),0)]))
+        story.extend([Spacer(1,4*mm),Table([[payment,total_table]],colWidths=[121*mm,55*mm],style=TableStyle(plain)),Spacer(1,8*mm)])
+        if item['notes']: story.extend([bold('Notes'),Spacer(1,2*mm),para(item['notes']),Spacer(1,5*mm)])
         story.append(para('No VAT has been added.'))
-        SimpleDocTemplate(stream,pagesize=A4,leftMargin=17*mm,rightMargin=17*mm,topMargin=20*mm,bottomMargin=18*mm).build(story)
+        SimpleDocTemplate(stream,pagesize=A4,leftMargin=17*mm,rightMargin=17*mm,topMargin=16*mm,bottomMargin=18*mm).build(story)
         return stream.getvalue()
 
     def email_body(item,kind,business):
@@ -179,7 +224,7 @@ def register_documents(app, connection, login_required, send_message, email_html
                 business['business_email']=os.environ.get('SMTP_FROM') or os.environ.get('SMTP_USER','')
             pdf=make_pdf(item,kind,business)
             with connection() as db:
-                claim=db.execute("UPDATE documents SET status='Sending',pdf_snapshot=?,sent_recipient=?,sent_subject=?,sent_body=?,sent_html=? WHERE id=? AND kind=? AND status='Draft'",(pdf,item['email'],subject,body,rendered,document_id,kind))
+                claim=db.execute("UPDATE documents SET status='Sending',pdf_snapshot=?,sent_recipient=?,sent_subject=?,sent_body=?,sent_html=? WHERE id=? AND kind=? AND status='Draft' AND deleted_at IS NULL",(pdf,item['email'],subject,body,rendered,document_id,kind))
                 if not claim.rowcount:
                     flash('This document has already been sent or is being processed.');return redirect(url_for('document_preview',kind=kind,document_id=document_id))
             try:

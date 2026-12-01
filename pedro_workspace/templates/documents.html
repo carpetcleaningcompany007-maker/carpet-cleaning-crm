@@ -1,1 +1,27 @@
-{% extends 'base.html' %}{% block title %}{{label}}s{% endblock %}{% block content %}<section class="panel"><h2>Quotes and invoices</h2><p>Drafts for {{business.business_name}}, stored separately from Paul’s CRM.</p><div class="document-actions"><a class="button" href="{{url_for('documents',kind='quote')}}">Quotes</a><a class="button" href="{{url_for('documents',kind='invoice')}}">Invoices</a><a class="button" href="{{url_for('document_edit',kind=kind)}}">Create {{kind}}</a></div></section><section class="panel"><h2>{{label}} drafts</h2>{% if rows %}<div class="table-scroll"><table><thead><tr><th>Number</th><th>Customer</th><th>Date</th><th>Status</th><th>Total</th></tr></thead><tbody>{% for row in rows %}<tr><td><a href="{{url_for('document_preview',kind=kind,document_id=row.id)}}">{{'Q' if kind=='quote' else 'INV'}}-{{'%04d'|format(row.id)}}</a></td><td>{{row.name}}</td><td>{{row.document_date}}</td><td>{{row.status}}</td><td>£{{'%.2f'|format(row.total_pence / 100)}}</td></tr>{% endfor %}</tbody></table></div>{% else %}<p>No {{kind}} drafts yet.</p>{% endif %}</section>{% endblock %}
+{% extends 'base.html' %}
+{% block title %}{{label}}s{% endblock %}
+{% block content %}
+<section class="panel">
+  <h2>Quotes and invoices</h2>
+  <div class="document-actions">
+    <a class="button" href="{{url_for('documents',kind='quote')}}">Quotes</a>
+    <a class="button" href="{{url_for('documents',kind='invoice')}}">Invoices</a>
+    <a class="button" href="{{url_for('document_edit',kind=kind)}}">Create {{kind}}</a>
+  </div>
+  {% with messages=get_flashed_messages() %}{% for message in messages %}<p class="note" role="status">{{message}}</p>{% endfor %}{% endwith %}
+</section>
+<section class="panel">
+  <div class="documents-heading"><h2>{{'Deleted ' if deleted else ''}}{{label}}s</h2>
+    {% if deleted %}<a href="{{url_for('documents',kind=kind)}}">Back to {{kind}}s</a>{% else %}<a href="{{url_for('documents',kind=kind,deleted=1)}}">Deleted {{kind}}s</a>{% endif %}
+  </div>
+  {% if deleted %}<p>Deleted documents can be restored. Sent documents remain in your records here.</p>{% endif %}
+  {% if rows %}<div class="table-scroll"><table><thead><tr><th>Number</th><th>Customer</th><th>Date</th><th>Status</th><th>Total</th><th>Action</th></tr></thead><tbody>
+  {% for row in rows %}<tr>
+    <td data-label="Number">{% if not deleted %}<a href="{{url_for('document_preview',kind=kind,document_id=row.id)}}">{% endif %}{{'Q' if kind=='quote' else 'INV'}}-{{'%04d'|format(row.id)}}{% if not deleted %}</a>{% endif %}</td>
+    <td data-label="Customer">{{row.name}}</td><td data-label="Date">{{row.document_date|document_date}}</td><td data-label="Status">{{row.status}}</td><td data-label="Total">£{{'%.2f'|format(row.total_pence / 100)}}</td>
+    <td>{% if deleted %}<form method="post" action="{{url_for('document_restore',kind=kind,document_id=row.id)}}"><input type="hidden" name="csrf" value="{{csrf_token}}"><button class="document-restore">Restore</button></form>
+    {% elif row.status != 'Sending' %}<form method="post" action="{{url_for('document_delete',kind=kind,document_id=row.id)}}" data-confirm-delete data-kind="{{kind}}" data-sent="{{'yes' if row.status != 'Draft' else 'no'}}"><input type="hidden" name="csrf" value="{{csrf_token}}"><button class="document-delete">Delete</button></form>{% endif %}</td>
+  </tr>{% endfor %}</tbody></table></div>{% else %}<p>No {{'deleted ' if deleted else ''}}{{kind}}s yet.</p>{% endif %}
+</section>
+<script src="{{url_for('static',filename='document.js',v='documents-2')}}" defer></script>
+{% endblock %}

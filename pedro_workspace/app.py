@@ -85,6 +85,7 @@ def create_app(test_config=None):
         document_cols = {r[1] for r in db.execute('PRAGMA table_info(documents)')}
         if 'status' not in document_cols: db.execute("ALTER TABLE documents ADD COLUMN status TEXT NOT NULL DEFAULT 'Draft'")
         if 'pdf_snapshot' not in document_cols: db.execute('ALTER TABLE documents ADD COLUMN pdf_snapshot BLOB')
+        if 'deleted_at' not in document_cols: db.execute('ALTER TABLE documents ADD COLUMN deleted_at INTEGER')
         for field in ('sent_recipient','sent_subject','sent_body','sent_html'):
             if field not in document_cols: db.execute(f"ALTER TABLE documents ADD COLUMN {field} TEXT NOT NULL DEFAULT ''")
         db.commit()
@@ -289,11 +290,11 @@ def create_app(test_config=None):
         appointment_where, appointment_args = date_clause('b.appointment_date')
         with connection() as db:
             expense = dict(db.execute('SELECT COUNT(*) AS count, COALESCE(SUM(amount_pence),0) AS total FROM expense_receipts WHERE '+expense_where, expense_args).fetchone())
-            invoices = dict(db.execute("SELECT COUNT(*) AS count, COALESCE(SUM(total_pence),0) AS total FROM documents WHERE kind='invoice' AND status='Sent' AND reference!='SAMPLE ONLY — NO PAYMENT DUE' AND "+invoice_where, invoice_args).fetchone())
+            invoices = dict(db.execute("SELECT COUNT(*) AS count, COALESCE(SUM(total_pence),0) AS total FROM documents WHERE kind='invoice' AND status='Sent' AND deleted_at IS NULL AND reference!='SAMPLE ONLY — NO PAYMENT DUE' AND "+invoice_where, invoice_args).fetchone())
             jobs = db.execute("SELECT COUNT(*) FROM booking_requests b JOIN customers c ON c.id=b.customer_id WHERE b.submitted_at IS NOT NULL AND c.status IN ('Booked','Completed') AND "+appointment_where, appointment_args).fetchone()[0]
             categories = [dict(row) for row in db.execute('SELECT category,COUNT(*) AS count,SUM(amount_pence) AS total FROM expense_receipts WHERE '+expense_where+' GROUP BY category ORDER BY total DESC,category', expense_args)]
             expense_months = list(db.execute("SELECT substr(expense_date,1,7) AS month,SUM(amount_pence) AS total FROM expense_receipts WHERE "+expense_where+" GROUP BY month ORDER BY month", expense_args))
-            invoice_months = list(db.execute("SELECT substr(document_date,1,7) AS month,SUM(total_pence) AS total FROM documents WHERE kind='invoice' AND status='Sent' AND reference!='SAMPLE ONLY — NO PAYMENT DUE' AND "+invoice_where+" GROUP BY month ORDER BY month", invoice_args))
+            invoice_months = list(db.execute("SELECT substr(document_date,1,7) AS month,SUM(total_pence) AS total FROM documents WHERE kind='invoice' AND status='Sent' AND deleted_at IS NULL AND reference!='SAMPLE ONLY — NO PAYMENT DUE' AND "+invoice_where+" GROUP BY month ORDER BY month", invoice_args))
         monthly = {}
         for row in expense_months: monthly.setdefault(row['month'], {'expense':0,'invoice':0})['expense'] = row['total']
         for row in invoice_months: monthly.setdefault(row['month'], {'expense':0,'invoice':0})['invoice'] = row['total']
