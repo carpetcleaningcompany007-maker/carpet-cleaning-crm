@@ -8,7 +8,7 @@ from flask import abort, flash, redirect, render_template, request, url_for, sen
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import getSampleStyleSheet
-from reportlab.lib.enums import TA_CENTER, TA_RIGHT
+from reportlab.lib.enums import TA_RIGHT
 from reportlab.lib.units import mm
 from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle, Image
 from pathlib import Path
@@ -128,13 +128,12 @@ def register_documents(app, connection, login_required, send_message, email_html
         if not row: abort(404)
         item=dict(row);item['lines']=json.loads(item['lines_json']);return item
 
-    def make_pdf(item,kind,business):
+    def make_pdf(item,kind,business,preview_only=False):
         label=kind_label(kind); stream=io.BytesIO()
         styles=getSampleStyleSheet(); normal=styles['BodyText']
-        normal.fontName='Helvetica'; normal.fontSize=9; normal.leading=13; normal.spaceBefore=0; normal.spaceAfter=0; normal.textColor=colors.HexColor('#172337')
+        normal.fontName='Helvetica'; normal.fontSize=9; normal.leading=13; normal.spaceBefore=0; normal.spaceAfter=0; normal.textColor=colors.black
         right=normal.clone('BusinessRight'); right.alignment=TA_RIGHT; right.wordWrap='CJK'
-        center=normal.clone('PriceCenter'); center.alignment=TA_CENTER
-        heading=normal.clone('DocumentHeading'); heading.fontName='Helvetica-Bold'; heading.fontSize=20; heading.leading=24; heading.alignment=TA_RIGHT
+        heading=normal.clone('DocumentHeading'); heading.fontName='Helvetica-Bold'; heading.fontSize=18; heading.leading=22; heading.alignment=TA_RIGHT
         small=normal.clone('MetadataLabel'); small.fontSize=8; small.leading=11
         strong=normal.clone('MetadataValue'); strong.fontName='Helvetica-Bold'; strong.fontSize=10; strong.leading=13; strong.wordWrap='CJK'
         def para(value, style=normal, bold=False):
@@ -144,31 +143,35 @@ def register_documents(app, connection, login_required, send_message, email_html
         number=('Q' if kind=='quote' else 'INV')+'-'+str(item['id']).zfill(4)
         logo=Image(str(Path(__file__).parent/'static'/'appolo-skyline-logo.png'),width=23*mm,height=24.56*mm,mask='auto')
         plain=[('VALIGN',(0,0),(-1,-1),'TOP'),('LEFTPADDING',(0,0),(-1,-1),0),('RIGHTPADDING',(0,0),(-1,-1),0)]
-        story=[Table([[logo,para(label,heading)]],colWidths=[40*mm,136*mm],style=TableStyle(plain)),Spacer(1,7*mm)]
+        story=[Table([[logo,para(label,heading)]],colWidths=[40*mm,150*mm],style=TableStyle(plain)),Spacer(1,7*mm)]
         customer=[bold('Bill to' if kind=='invoice' else 'Prepared for'),para(item['name']),para(item['address'])]
         details=[para(business['business_name'],right)]
         details += [para(x,right) for x in (business['address'],business['phone'],business['business_email'],business['website']) if x]
-        story += [Table([[customer,details]],colWidths=[88*mm,88*mm],style=TableStyle(plain)),Spacer(1,8*mm)]
+        story += [Table([[customer,details]],colWidths=[95*mm,95*mm],style=TableStyle(plain)),Spacer(1,8*mm)]
         fields=[('Total', '£%.2f'%(item['total_pence']/100))]
-        if kind=='invoice' and item['due_date']: fields.append(('Due date',display_date(item['due_date'])))
+        if kind=='invoice': fields.append(('Due date',display_date(item['due_date']) or '-'))
         fields += [('Issue date',display_date(item['document_date'])),(label+' number',number)]
-        if item['reference']: fields.append(('Reference',item['reference']))
-        width=176*mm/len(fields)
-        metadata=Table([[[para(key,small),para(value,strong)] for key,value in fields]],colWidths=[width]*len(fields),style=TableStyle(plain+[('RIGHTPADDING',(0,0),(-2,-1),8),('BOTTOMPADDING',(0,0),(-1,-1),12),('LINEBELOW',(0,0),(-1,-1),0.8,colors.HexColor('#263548'))]))
+        fields.append(('Reference',item['reference'] or '-'))
+        widths=([27,35,28,32,68] if kind=='invoice' else [37,40,45,68])
+        metadata=Table([[[para(key,small),para(value,strong)] for key,value in fields]],colWidths=[w*mm for w in widths],style=TableStyle(plain+[('RIGHTPADDING',(0,0),(-2,-1),8),('BOTTOMPADDING',(0,0),(-1,-1),12),('LINEBELOW',(0,0),(-1,-1),0.8,colors.HexColor('#263548'))]))
         story.extend([metadata,Spacer(1,3*mm)])
-        rows=[[para('Service description'),para('Quantity',center),para('Price',center),para('Amount',center)]]
+        rows=[[para('Service description'),para('Quantity',right),para('Price',right),para('Amount',right)]]
         for line in item['lines']:
-            rows.append([para(line['description']),para(line['quantity'],center),para('£%.2f'%(line['unit_pence']/100),center),para('£%.2f'%(line['total_pence']/100),center)])
-        table=Table(rows,colWidths=[95*mm,23*mm,29*mm,29*mm],repeatRows=1)
+            rows.append([para(line['description']),para(line['quantity'],right),para('%.2f'%(line['unit_pence']/100),right),para('%.2f'%(line['total_pence']/100),right)])
+        table=Table(rows,colWidths=[130*mm,17*mm,21*mm,22*mm],repeatRows=1)
         table.setStyle(TableStyle([('VALIGN',(0,0),(-1,-1),'TOP'),('LINEBELOW',(0,0),(-1,-1),0.35,colors.HexColor('#c6ccd3')),('TOPPADDING',(0,0),(-1,-1),7),('BOTTOMPADDING',(0,0),(-1,-1),7),('LEFTPADDING',(0,0),(-1,-1),0),('RIGHTPADDING',(0,0),(-1,-1),4)]));story.append(table)
         payment=[]
         if kind=='invoice' and item['reference']!='SAMPLE ONLY — NO PAYMENT DUE' and all(business.get(k) for k in ('bank_account_name','bank_sort_code','bank_account_number')):
-            payment=[bold('How to pay'),para('Bank transfer\nAccount name: '+business['bank_account_name']+'\nSort code: '+business['bank_sort_code']+'\nAccount number: '+business['bank_account_number']+'\nReference: '+number)]
-        total_table=Table([[para('Subtotal'),para('£%.2f'%(item['total_pence']/100),right)],[bold('Total GBP'),para('£%.2f'%(item['total_pence']/100),right,True)]],colWidths=[28*mm,27*mm],style=TableStyle([('LINEBELOW',(0,0),(-1,0),0.35,colors.HexColor('#c6ccd3')),('TOPPADDING',(0,0),(-1,-1),8),('BOTTOMPADDING',(0,0),(-1,-1),8),('LEFTPADDING',(0,0),(-1,-1),0),('RIGHTPADDING',(0,0),(-1,-1),0)]))
-        story.extend([Spacer(1,4*mm),Table([[payment,total_table]],colWidths=[121*mm,55*mm],style=TableStyle(plain)),Spacer(1,8*mm)])
+            payment=[Spacer(1,7*mm),para('Bank transfer: '+business['bank_account_name']+'\nSort code: '+business['bank_sort_code']+' | Account number: '+business['bank_account_number']+'\nPlease use your invoice number as the payment reference.')]
+        total_table=Table([[para('Subtotal'),para('%.2f'%(item['total_pence']/100),right)],[bold('Total'),para('%.2f'%(item['total_pence']/100),right,True)]],colWidths=[28*mm,27*mm],style=TableStyle([('LINEBELOW',(0,0),(-1,0),0.35,colors.HexColor('#c6ccd3')),('TOPPADDING',(0,0),(-1,-1),8),('BOTTOMPADDING',(0,0),(-1,-1),8),('LEFTPADDING',(0,0),(-1,-1),0),('RIGHTPADDING',(0,0),(-1,-1),0)]))
+        story.extend([Spacer(1,2*mm),Table([[payment,total_table]],colWidths=[135*mm,55*mm],style=TableStyle(plain)),Spacer(1,8*mm)])
         if item['notes']: story.extend([bold('Notes'),Spacer(1,2*mm),para(item['notes']),Spacer(1,5*mm)])
         story.append(para('No VAT has been added.'))
-        SimpleDocTemplate(stream,pagesize=A4,leftMargin=17*mm,rightMargin=17*mm,topMargin=16*mm,bottomMargin=18*mm).build(story)
+        def mark_preview(canvas, doc):
+            if preview_only:
+                canvas.saveState(); canvas.setFont('Helvetica',8); canvas.setFillColor(colors.HexColor('#9a3540'))
+                canvas.drawString(10*mm,10*mm,'LAYOUT PREVIEW - NOT THE ORIGINAL SENT DOCUMENT'); canvas.restoreState()
+        SimpleDocTemplate(stream,pagesize=A4,leftMargin=10*mm,rightMargin=10*mm,topMargin=10*mm,bottomMargin=18*mm).build(story,onFirstPage=mark_preview,onLaterPages=mark_preview)
         return stream.getvalue()
 
     def email_body(item,kind,business):
@@ -197,6 +200,15 @@ def register_documents(app, connection, login_required, send_message, email_html
             item=find_document(db,kind,document_id);business=dict(db.execute('SELECT * FROM business_settings WHERE id=1').fetchone())
         pdf=item['pdf_snapshot'] or make_pdf(item,kind,business)
         return send_file(io.BytesIO(pdf),mimetype='application/pdf',download_name=f'{kind}-{document_id}.pdf',as_attachment=False)
+
+    @app.get('/documents/<kind>/<int:document_id>/layout-preview')
+    @login_required
+    def document_layout_preview(kind,document_id):
+        kind_label(kind)
+        with connection() as db:
+            item=find_document(db,kind,document_id);business=dict(db.execute('SELECT * FROM business_settings WHERE id=1').fetchone())
+        pdf=make_pdf(item,kind,business,preview_only=True)
+        return send_file(io.BytesIO(pdf),mimetype='application/pdf',download_name=f'{kind}-{document_id}-layout-preview.pdf',as_attachment=False)
 
     @app.route('/documents/<kind>/<int:document_id>/email',methods=['GET','POST'])
     @login_required

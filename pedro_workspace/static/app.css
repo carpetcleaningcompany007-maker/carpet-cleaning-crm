@@ -192,3 +192,21 @@
   .document-items th,.document-items td{padding:9px 3px;font-size:11px}.document-items th:first-child{width:43%}.document-items th:not(:first-child){width:19%}
   .document-bottom{grid-template-columns:1fr;gap:10px}.document-totals{grid-row:1}.documents-heading h2{margin:0}
 }
+
+/* Match the reference document's margins, positions and numeric alignment. */
+.document-paper{max-width:850px;padding:40px;color:#111}
+.document-paper .document-brand-row h2{font-size:24px}
+.document-metadata{display:grid;justify-content:stretch;gap:0}
+.invoice-metadata{grid-template-columns:27fr 35fr 28fr 32fr 68fr}
+.quote-metadata{grid-template-columns:37fr 40fr 45fr 68fr}
+.document-metadata>div{max-width:none;padding-right:8px}
+.document-items th:first-child{width:68.42%}.document-items th:nth-child(2){width:8.95%}.document-items th:nth-child(3){width:11.05%}.document-items th:nth-child(4){width:11.58%}
+.document-paper .document-items table th:not(:first-child),.document-paper .document-items table td:not(:first-child){text-align:right}
+.document-bottom{grid-template-columns:1fr minmax(180px,240px)}
+.document-bottom .invoice-payment{margin-top:22px}
+@media(max-width:650px){
+ .document-paper{padding:22px 18px}.document-paper .document-brand-row h2{font-size:23px}
+ .document-metadata{grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+ .document-items th:first-child{width:43%}.document-items th:not(:first-child){width:19%}
+ .document-bottom{grid-template-columns:1fr}.document-bottom .invoice-payment{margin-top:0}
+}
