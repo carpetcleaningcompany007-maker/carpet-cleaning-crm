@@ -8,6 +8,27 @@ from werkzeug.wrappers import Response
 from pedro_workspace.app import create_app
 
 class DocumentsTest(unittest.TestCase):
+    def test_invoice_send_completes_job_and_queues_review(self):
+        with tempfile.TemporaryDirectory() as folder:
+            db_path=Path(folder)/'pedro.db'; sent=[]
+            app=create_app({'TESTING':True,'SECRET_KEY':'test','ADMIN_PASSWORD_HASH':generate_password_hash('password'),'DATABASE':str(db_path),'SESSION_COOKIE_SECURE':False,'MAIL_SENDER':lambda *args:sent.append(args)})
+            client=Client(DispatcherMiddleware(Response('parent'),{'/pedro':app}),Response)
+            csrf=re.search(rb'name="csrf" value="([^"]+)',client.get('/pedro/login').data).group(1).decode()
+            client.post('/pedro/login',data={'username':'pedro','password':'password','csrf':csrf})
+            csrf=re.search(rb'name="csrf" value="([^"]+)',client.get('/pedro/customers').data).group(1).decode()
+            client.post('/pedro/customers',data={'csrf':csrf,'name':'Example','email':'example@example.test'})
+            with closing(sqlite3.connect(db_path)) as db:
+                db.execute("UPDATE business_settings SET business_email='felix@example.test',copy_email='paul@example.test',review_url='https://example.test/review'");db.commit()
+            created=client.post('/pedro/documents/invoice/new',data={'csrf':csrf,'customer_id':'1','document_date':'2026-12-01','description':'Cleaning','quantity':'1','unit_price':'80'})
+            invoice=created.headers['Location']
+            self.assertIn(b'Sending this invoice marks the job completed',client.get(invoice+'/email').data)
+            self.assertEqual(client.post(invoice+'/email',data={'csrf':csrf,'action':'send','subject':'Invoice','body':'Thank you'}).status_code,302)
+            with closing(sqlite3.connect(db_path)) as db:
+                self.assertEqual(db.execute('SELECT status FROM customers WHERE id=1').fetchone()[0],'Completed')
+                self.assertEqual(db.execute('SELECT status FROM standalone_review_queue').fetchone()[0],'pending')
+                self.assertEqual(db.execute('SELECT status FROM documents').fetchone()[0],'Sent')
+            self.assertEqual(len(sent),1)
+
     def test_accepted_quote_creates_one_editable_draft_invoice(self):
         with tempfile.TemporaryDirectory() as folder:
             db_path=Path(folder)/'pedro.db'; sent=[]

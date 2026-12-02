@@ -24,7 +24,7 @@ def display_date(value):
         return value
 
 
-def register_documents(app, connection, login_required, send_message, email_html):
+def register_documents(app, connection, login_required, send_message, email_html, invoice_sent_completion):
     app.jinja_env.filters['document_date'] = display_date
     def kind_label(kind):
         if kind not in ('quote','invoice'): abort(404)
@@ -231,7 +231,7 @@ def register_documents(app, connection, login_required, send_message, email_html
         blocks=''.join('<p style="margin:0 0 18px;line-height:1.6">'+esc(part).replace('\n','<br>')+'</p>' for part in body.split('\n\n'))
         rows=''.join('<tr><td style="padding:12px 0;border-bottom:1px solid #d9dfe5">'+esc(line['description'])+'</td><td style="padding:12px 0;border-bottom:1px solid #d9dfe5;text-align:center">£'+format(line['total_pence']/100,'.2f')+'</td></tr>' for line in item['lines'])
         logo='https://carpet-cleaning-crm.onrender.com/pedro/static/appolo-skyline-logo.png'
-        return f'''<!doctype html><html><body style="margin:0;background:#f2f3f4;font-family:Arial,sans-serif;color:#1c2d42;padding:20px 12px"><div style="max-width:600px;margin:auto;background:white;border-radius:8px;overflow:hidden"><div style="background:#0b2d54;text-align:center;padding:16px"><img src="{logo}" alt="{esc(business['business_name'])}" style="width:105px;height:auto"></div><div style="padding:28px"><div style="text-align:center"><p style="margin:0;color:#556275;font-size:14px">{esc(business['business_name'])}</p><p style="margin:10px 0 0;font-size:30px;font-weight:bold">£{item['total_pence']/100:.2f} <span style="font-size:14px;font-weight:normal">GBP</span></p>{due}<p style="margin:8px 0 26px;color:#596579">Invoice #: {number}</p></div>{blocks}<p style="color:#596579;font-size:13px">Your invoice PDF is attached to this email.</p><table style="border-collapse:collapse;width:100%;font-size:14px"><tr style="border-bottom:1px solid #8c9bab"><th style="padding:10px 0;text-align:left">Description</th><th style="padding:10px 0;text-align:center">Amount</th></tr>{rows}<tr><td style="padding:14px 0;font-weight:bold">Total</td><td style="padding:14px 0;font-weight:bold;text-align:center">£{item['total_pence']/100:.2f}</td></tr></table></div></div></body></html>'''
+        return f'''<!doctype html><html><body style="margin:0;background:#f2f3f4;font-family:Arial,sans-serif;color:#1c2d42;padding:20px 12px"><div style="max-width:600px;margin:auto;background:white;border-radius:8px;overflow:hidden"><div style="background:#ffffff;text-align:center;padding:18px 20px;border-bottom:1px solid #e5eaf0"><img src="{logo}" alt="{esc(business['business_name'])}" width="68" style="display:block;width:68px;max-width:68px;height:auto;margin:0 auto;border:0"></div><div style="padding:28px"><div style="text-align:center"><p style="margin:0;color:#556275;font-size:14px">{esc(business['business_name'])}</p><p style="margin:10px 0 0;font-size:30px;font-weight:bold">£{item['total_pence']/100:.2f} <span style="font-size:14px;font-weight:normal">GBP</span></p>{due}<p style="margin:8px 0 26px;color:#596579">Invoice #: {number}</p></div>{blocks}<p style="color:#596579;font-size:13px">Your invoice PDF is attached to this email.</p><table style="border-collapse:collapse;width:100%;font-size:14px"><tr style="border-bottom:1px solid #8c9bab"><th style="padding:10px 0;text-align:left">Description</th><th style="padding:10px 0;text-align:center">Amount</th></tr>{rows}<tr><td style="padding:14px 0;font-weight:bold">Total</td><td style="padding:14px 0;font-weight:bold;text-align:center">£{item['total_pence']/100:.2f}</td></tr></table></div></div></body></html>'''
 
     @app.get('/documents/<kind>/<int:document_id>/pdf')
     @login_required
@@ -288,6 +288,14 @@ def register_documents(app, connection, login_required, send_message, email_html
             else:
                 with connection() as db:db.execute("UPDATE documents SET status='Sent' WHERE id=?",(document_id,))
                 flash(label+' email sent.')
+                if kind=='invoice' and not test_only and item['reference']!='SAMPLE ONLY — NO PAYMENT DUE':
+                    try:
+                        with connection() as db:
+                            review_scheduled=invoice_sent_completion(db,item['customer_id'])
+                        flash('Job marked completed; review request scheduled for 5:30 pm or as soon as possible afterwards.' if review_scheduled else 'Job marked completed. Check the customer record for the review request status.')
+                    except Exception:
+                        app.logger.exception('Invoice sent but job completion could not be recorded')
+                        flash('Invoice sent, but the job could not be marked completed automatically. Please check the customer record.')
             return redirect(url_for('document_preview',kind=kind,document_id=document_id))
         mode='edit' if request.method=='POST' and action=='edit' else 'preview'
         return render_template('document_email.html',kind=kind,label=label,document=item,subject=subject,body=body,email=rendered,mode=mode)

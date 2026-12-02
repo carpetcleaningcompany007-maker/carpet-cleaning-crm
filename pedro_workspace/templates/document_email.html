@@ -14,7 +14,7 @@
   {% if mode != 'edit' %}<p><strong>Subject:</strong> {{subject}}</p>{% endif %}
   <p><strong>Attachment:</strong> <a href="{{url_for('document_pdf',kind=kind,document_id=document.id)}}" target="_blank" rel="noopener">View {{kind}} PDF</a></p></div>
   {% if mode == 'sent' %}<p>Status: <strong>{{document.status}}</strong>. This is the saved email.</p>
-  {% elif mode == 'preview' %}<p>Check the complete email and attached PDF below. Nothing has been sent yet. Copies go to Felix and Paul when configured.</p>{{email_actions()}}
+  {% elif mode == 'preview' %}<p>Check the complete email and attached PDF below. Nothing has been sent yet. Copies go to Felix and Paul when configured.</p>{% if kind == 'invoice' and document.reference != 'SAMPLE ONLY — NO PAYMENT DUE' %}<p>Sending this invoice marks the job completed and schedules a review request for 5:30 pm on the booked day, or as soon as possible afterwards.</p>{% endif %}{{email_actions()}}
   {% else %}<p>Make the message personal, then preview the complete email before sending.</p>
     <form method="post" class="email-edit-form"><input type="hidden" name="csrf" value="{{csrf_token}}"><label>Subject<input name="subject" maxlength="200" required value="{{subject}}"></label><label>Your message<textarea name="body" rows="12" maxlength="10000" required>{{body}}</textarea></label><button type="submit" name="action" value="preview">Preview email</button></form>
   {% endif %}

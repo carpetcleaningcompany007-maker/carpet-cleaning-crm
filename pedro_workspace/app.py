@@ -70,6 +70,7 @@ def create_app(test_config=None):
         INSERT OR IGNORE INTO workspace_preferences(id) VALUES(1);
         CREATE TABLE IF NOT EXISTS booking_requests (id INTEGER PRIMARY KEY,customer_id INTEGER NOT NULL,token_hash TEXT NOT NULL UNIQUE,appointment_date TEXT NOT NULL,appointment_time TEXT NOT NULL,expires_at INTEGER NOT NULL,submitted_at INTEGER, address TEXT NOT NULL DEFAULT '',postcode TEXT NOT NULL DEFAULT '', form_email_status TEXT NOT NULL DEFAULT 'pending',created_at INTEGER NOT NULL);
         CREATE TABLE IF NOT EXISTS message_queue (id INTEGER PRIMARY KEY,booking_id INTEGER NOT NULL,kind TEXT NOT NULL, due_at INTEGER NOT NULL,status TEXT NOT NULL DEFAULT 'pending',error TEXT NOT NULL DEFAULT '', UNIQUE(booking_id,kind));''')
+        db.execute("CREATE TABLE IF NOT EXISTS standalone_review_queue (id INTEGER PRIMARY KEY, customer_id INTEGER NOT NULL, trigger_date TEXT NOT NULL, due_at INTEGER NOT NULL, status TEXT NOT NULL DEFAULT 'pending', error TEXT NOT NULL DEFAULT '', UNIQUE(customer_id,trigger_date))")
         cols = {r[1] for r in db.execute('PRAGMA table_info(customers)')}
         if 'status' not in cols: db.execute("ALTER TABLE customers ADD COLUMN status TEXT NOT NULL DEFAULT 'Enquiry'")
         if 'repeat_reminder_days' not in cols: db.execute('ALTER TABLE customers ADD COLUMN repeat_reminder_days INTEGER NOT NULL DEFAULT 0')
@@ -90,6 +91,14 @@ def create_app(test_config=None):
         if not db.execute("SELECT 1 FROM workspace_migrations WHERE name='review_requires_completion_v1'").fetchone():
             db.execute("UPDATE message_queue SET status='cancelled',error='Old overdue request held for review' WHERE kind='review' AND status='pending' AND due_at<=?", (int(time.time()),))
             db.execute("INSERT INTO workspace_migrations(name) VALUES('review_requires_completion_v1')")
+        if not db.execute("SELECT 1 FROM workspace_migrations WHERE name='review_time_1730_v1'").fetchone():
+            for qid,day,clock in db.execute("SELECT q.id,b.appointment_date,b.appointment_time FROM message_queue q JOIN booking_requests b ON b.id=q.booking_id WHERE q.kind='review' AND q.status='pending'").fetchall():
+                try:
+                    appointment=datetime.strptime(day+' '+clock,'%Y-%m-%d %H:%M').replace(tzinfo=ZoneInfo('Europe/London'))
+                    due=max(appointment,appointment.replace(hour=17,minute=30)).timestamp()
+                except ValueError: continue
+                if due>time.time(): db.execute('UPDATE message_queue SET due_at=? WHERE id=?',(int(due),qid))
+            db.execute("INSERT INTO workspace_migrations(name) VALUES('review_time_1730_v1')")
         db.executescript('''CREATE TABLE IF NOT EXISTS documents (id INTEGER PRIMARY KEY, kind TEXT NOT NULL CHECK(kind IN ('quote','invoice')), customer_id INTEGER NOT NULL, document_date TEXT NOT NULL, due_date TEXT NOT NULL DEFAULT '', reference TEXT NOT NULL DEFAULT '', address TEXT NOT NULL DEFAULT '', notes TEXT NOT NULL DEFAULT '', lines_json TEXT NOT NULL, total_pence INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL);''')
         document_cols = {r[1] for r in db.execute('PRAGMA table_info(documents)')}
         if 'status' not in document_cols: db.execute("ALTER TABLE documents ADD COLUMN status TEXT NOT NULL DEFAULT 'Draft'")
@@ -148,6 +157,10 @@ def create_app(test_config=None):
     @app.after_request
     def headers(response):
         response.headers.update({'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','X-Frame-Options':'DENY','Referrer-Policy':'same-origin','Content-Security-Policy':"default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'"})
+        if request.endpoint in ('document_email','preview_review','preview_confirmation','preview_form_email'):
+            # The email preview is sandboxed in srcdoc and must render the inline
+            # styles that email clients use; scripts remain restricted to self.
+            response.headers['Content-Security-Policy'] = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'"
         if request.endpoint == 'receipt_preview':
             response.headers['Content-Security-Policy'] = "default-src 'none'; sandbox"
         return response
@@ -413,6 +426,7 @@ def create_app(test_config=None):
                 if choice=='no':
                     db.execute("UPDATE customers SET booking_outcome='no',status='Closed' WHERE id=?",(customer_id,))
                     db.execute("UPDATE message_queue SET status='cancelled',error='Job marked not booked' WHERE status='pending' AND booking_id IN (SELECT id FROM booking_requests WHERE customer_id=?)",(customer_id,))
+                    db.execute("UPDATE standalone_review_queue SET status='cancelled',error='Job marked not booked' WHERE status='pending' AND customer_id=?",(customer_id,))
                     return render_template('customer_not_booked.html',customer=dict(customer))
                 try:
                     def amount(field):
@@ -499,7 +513,6 @@ def create_app(test_config=None):
                 if status=='Completed':
                     review_scheduled=schedule_review(db,customer_id)
                     flash('Review request scheduled for the evening, provided email and review settings are complete.' if review_scheduled else 'No review request was scheduled. Check the appointment and its existing email status below.')
-                if status=='Completed' and row['status']!='Completed': schedule_review(db,customer_id)
                 return redirect(url_for('customer_detail',customer_id=customer_id))
             website_leads=[]
             for item in db.execute('SELECT raw_json,flag FROM formspree_imports WHERE customer_id=?',(customer_id,)):
@@ -512,7 +525,8 @@ def create_app(test_config=None):
             bookings=[dict(r) for r in db.execute('SELECT id,appointment_date,appointment_time,submitted_at,form_email_status,address,postcode,what3words,access_info FROM booking_requests WHERE customer_id=? ORDER BY id DESC LIMIT 5',(customer_id,))]
             for booking in bookings:
                 booking['messages']=[dict(m) for m in db.execute('SELECT kind,status,error FROM message_queue WHERE booking_id=? ORDER BY id',(booking['id'],))]
-        return render_template('customer_detail.html',customer=dict(row),bookings=bookings,imported_leads=imported_leads,website_leads=website_leads)
+            standalone_reviews=[dict(r) for r in db.execute('SELECT id,trigger_date,due_at,status,error FROM standalone_review_queue WHERE customer_id=? ORDER BY id DESC LIMIT 5',(customer_id,))]
+        return render_template('customer_detail.html',customer=dict(row),bookings=bookings,standalone_reviews=standalone_reviews,imported_leads=imported_leads,website_leads=website_leads)
     @app.post('/customers/<int:customer_id>/appointment')
     @login_required
     def save_appointment(customer_id):
@@ -530,13 +544,14 @@ def create_app(test_config=None):
             booking=db.execute('SELECT id FROM booking_requests WHERE customer_id=? AND submitted_at IS NOT NULL ORDER BY id DESC LIMIT 1',(customer_id,)).fetchone()
             if booking and customer['status']!='Completed':
                 db.execute('UPDATE booking_requests SET appointment_date=?,appointment_time=? WHERE id=?',(appointment.strftime('%Y-%m-%d'),appointment.strftime('%H:%M'),booking['id']))
-                review_due=max(appointment.replace(hour=19,minute=0),appointment+timedelta(hours=2))
+                review_due=max(appointment,appointment.replace(hour=17,minute=30))
                 if int(review_due.timestamp()) <= now:
                     db.execute("UPDATE message_queue SET status='cancelled',error='Appointment moved to a past date or time' WHERE booking_id=? AND kind='review' AND status='pending'",(booking['id'],))
                 else:
                     db.execute("UPDATE message_queue SET due_at=? WHERE booking_id=? AND kind='review' AND status='pending'",(int(review_due.timestamp()),booking['id']))
             else:
                 added=db.execute("INSERT INTO booking_requests(customer_id,token_hash,appointment_date,appointment_time,expires_at,submitted_at,form_email_status,created_at) VALUES(?,?,?,?,?,?,?,?)",(customer_id,hashlib.sha256(secrets.token_bytes(32)).hexdigest(),appointment.strftime('%Y-%m-%d'),appointment.strftime('%H:%M'),now-1,now,'manual',now))
+                db.execute("UPDATE standalone_review_queue SET status='cancelled',error='New appointment added' WHERE customer_id=? AND status='pending'",(customer_id,))
                 if appointment.timestamp()>now and customer['email']:
                     db.execute("INSERT INTO message_queue(booking_id,kind,due_at) VALUES(?,'confirmation',?)",(added.lastrowid,now))
                     flash('Appointment saved. A booking confirmation has been queued for email.')
@@ -548,9 +563,15 @@ def create_app(test_config=None):
 
     def schedule_review(db,customer_id):
         booking=db.execute('SELECT * FROM booking_requests WHERE customer_id=? AND submitted_at IS NOT NULL ORDER BY id DESC LIMIT 1',(customer_id,)).fetchone()
-        if not booking: return False
+        if not booking:
+            now=datetime.now(ZoneInfo('Europe/London'))
+            due=max(now.replace(hour=17,minute=30,second=0,microsecond=0),now)
+            day=now.date().isoformat()
+            db.execute('INSERT OR IGNORE INTO standalone_review_queue(customer_id,trigger_date,due_at) VALUES(?,?,?)',(customer_id,day,int(due.timestamp())))
+            queued=db.execute('SELECT status FROM standalone_review_queue WHERE customer_id=? AND trigger_date=?',(customer_id,day)).fetchone()
+            return bool(queued and queued['status']=='pending')
         appointment=datetime.strptime(booking['appointment_date']+' '+booking['appointment_time'],'%Y-%m-%d %H:%M').replace(tzinfo=ZoneInfo('Europe/London'))
-        due=max(appointment.replace(hour=19,minute=0),appointment+timedelta(hours=2),datetime.now(ZoneInfo('Europe/London')))
+        due=max(appointment,appointment.replace(hour=17,minute=30),datetime.now(ZoneInfo('Europe/London')))
         db.execute("INSERT OR IGNORE INTO message_queue(booking_id,kind,due_at) VALUES(?,'review',?)",(booking['id'],int(due.timestamp())))
         days=db.execute('SELECT repeat_reminder_days FROM customers WHERE id=?',(customer_id,)).fetchone()['repeat_reminder_days']
         if days:
@@ -558,6 +579,10 @@ def create_app(test_config=None):
             db.execute("UPDATE message_queue SET status='pending',error='',due_at=? WHERE booking_id=? AND kind='repeat' AND status='cancelled' AND error='Repeat reminder switched off'",(int(time.time())+days*86400,booking['id']))
         queued=db.execute("SELECT status FROM message_queue WHERE booking_id=? AND kind='review'",(booking['id'],)).fetchone()
         return bool(queued and queued['status']=='pending')
+
+    def invoice_sent_completion(db,customer_id):
+        db.execute("UPDATE customers SET status='Completed',booking_outcome='yes' WHERE id=?",(customer_id,))
+        return schedule_review(db,customer_id)
 
     def email_html(body,business):
         # Shared by delivery and preview, so customers see the same layout.
@@ -584,17 +609,21 @@ def create_app(test_config=None):
         return (f"Hi {item['name']},\n\nThank you for choosing us. You are booked in with {business['business_name']}.\n\nDate: {date}\nArrival: {item['appointment_time']}\nAddress: {address}\n\nBefore we arrive, please save parking close to the entrance, clear small items and move any small furniture you would like cleaned underneath. Please keep pets away from the working area.\n\nIf anything changes, please get in touch. We look forward to seeing you.\n\n{contact}\n\nThank you,\n{business['owner_name']}\n{business['business_name']}")
 
     def confirmation_html(item,business):
-        esc=lambda value: html.escape(str(value or ''))
-        when=datetime.strptime(item['appointment_date'],'%Y-%m-%d').strftime('%d %B %Y')
-        brand=esc(business['business_name']); name=esc(item['name']); time_text=esc(item['appointment_time'])
-        address=esc(', '.join(part for part in (item['address'],item['postcode']) if part))
-        logo='https://carpet-cleaning-crm.onrender.com/pedro/static/appolo-skyline-logo.png'
-        contact='<br>'.join(esc(value) for value in (business.get('phone',''),business.get('website','')) if value)
-        return f'''<!doctype html><html><body style="margin:0;background:#edf5f2;font-family:Arial,sans-serif;color:#132b44;padding:20px"><div style="max-width:640px;margin:auto;background:white;border-radius:18px;overflow:hidden"><header style="background:#0b2d54;text-align:center;padding:22px"><img src="{logo}" alt="{brand}" style="width:125px;max-width:100%;height:auto"></header><div style="padding:28px"><div style="color:#177c70;font-size:12px;font-weight:bold;letter-spacing:1px">BOOKING CONFIRMED</div><h1 style="font-size:27px;line-height:1.2">{name}, your clean is booked in.</h1><p>Thank you for choosing {brand}. We look forward to seeing you.</p><table style="width:100%;background:#f1f7f6;border-collapse:collapse;border-radius:10px"><tr><td style="padding:16px"><strong>Date</strong><br>{esc(when)}</td><td style="padding:16px"><strong>Arrival</strong><br>{time_text}</td></tr></table><p><strong>Address</strong><br>{address or 'Please contact us to confirm the address.'}</p><h2 style="font-size:19px">Before we arrive</h2><ol style="line-height:1.8"><li>Please save parking close to the entrance.</li><li>Clear small items, toys and breakables.</li><li>Move small furniture you would like cleaned underneath.</li><li>Please keep pets away from the working area.</li></ol><p>If anything changes, please get in touch.<br>{contact}</p><p>Thank you,<br>{esc(business['owner_name'])}<br>{brand}</p></div></div></body></html>'''
+        data=dict(item)
+        data['display_date']=datetime.strptime(data['appointment_date'],'%Y-%m-%d').strftime('%d %B %Y')
+        data['display_address']=', '.join(part for part in (data['address'],data['postcode']) if part)
+        data['first_name']=data['name'].strip().split()[0] if data['name'].strip() else 'there'
+        return app.jinja_env.get_template('booking_customer_email.html').render(customer=data,business=business)
+
+    def review_body(item,business):
+        name=item['name'].strip().split()[0] if item['name'].strip() else 'there'
+        return (f"Hi {name},\n\nThank you for choosing {business['business_name']}. We really appreciate your business.\n\nIf you have a couple of minutes, we would be very grateful if you could leave us a Google review. Your feedback helps our business.\n\n{business['review_url']}\n\nThank you,\n{business['owner_name']}\n{business['business_name']}")
 
     def review_html(item,business):
-        esc=lambda value: html.escape(str(value or ''),quote=True)
-        return f'''<!doctype html><html><body style="margin:0;background:#edf5f2;padding:20px;font-family:Arial,sans-serif;color:#132b44"><div style="max-width:620px;margin:auto;background:#fff;border-radius:16px;overflow:hidden"><header style="background:#0b2d54;text-align:center;padding:22px"><img src="https://carpet-cleaning-crm.onrender.com/pedro/static/appolo-skyline-logo.png" alt="{esc(business['business_name'])}" style="width:125px;height:auto"></header><main style="padding:28px"><h1 style="font-size:25px">Thank you for your business</h1><p>Hi {esc(item['name'])},</p><p>Thank you for choosing {esc(business['business_name'])}. We really appreciate your business.</p><p>If you have a couple of minutes, we would be very grateful if you could leave us a Google review. Your feedback helps our business.</p><p style="margin:28px 0"><a href="{esc(business['review_url'])}" style="background:#167c70;color:white;text-decoration:none;padding:14px 22px;border-radius:8px;font-weight:bold">Leave a Google review</a></p><p>Thank you,<br>{esc(business['owner_name'])}<br>{esc(business['business_name'])}</p></main></div></body></html>'''
+        data=dict(item)
+        data['first_name']=data['name'].strip().split()[0] if data['name'].strip() else 'there'
+        link=business['review_url'] if business['review_url'].startswith(('https://','http://')) else '#'
+        return app.jinja_env.get_template('review_customer_email.html').render(customer=data,business=business,review_link=link)
 
     @app.get('/customers/<int:customer_id>/preview-review')
     @login_required
@@ -721,8 +750,8 @@ def create_app(test_config=None):
                 updated=db.execute('UPDATE booking_requests SET submitted_at=?,address=?,postcode=?,what3words=?,access_info=? WHERE id=? AND submitted_at IS NULL AND expires_at>=?',(now,address,postcode,what3words,access_info,row['id'],now))
                 if updated.rowcount:
                     db.execute("UPDATE customers SET name=?,email=?,phone=?,status='Booked',booking_outcome='yes' WHERE id=?",(name,email,phone,row['customer_id']))
+                    db.execute("UPDATE standalone_review_queue SET status='cancelled',error='New appointment added' WHERE customer_id=? AND status='pending'",(row['customer_id'],))
                     appointment=datetime.strptime(row['appointment_date']+' '+row['appointment_time'],'%Y-%m-%d %H:%M').replace(tzinfo=ZoneInfo('Europe/London'))
-                    review_due=max(appointment.replace(hour=19,minute=0),appointment+timedelta(hours=2))
                     db.execute("INSERT OR IGNORE INTO message_queue(booking_id,kind,due_at) VALUES(?,'confirmation',?)",(row['id'],now))
                 return render_template('public_booking.html',done=True,booking=dict(row))
         return render_template('public_booking.html',booking=dict(row))
@@ -782,6 +811,46 @@ def create_app(test_config=None):
         flash('Review request is queued again; check the customer and business settings are complete.' if result.rowcount else 'This request cannot be retried automatically. Check its delivery status first.')
         return redirect(url_for('customer_detail',customer_id=booking['customer_id']))
 
+    @app.post('/reviews/<int:review_id>/cancel')
+    @login_required
+    def cancel_standalone_review(review_id):
+        with connection() as db:
+            review=db.execute('SELECT customer_id FROM standalone_review_queue WHERE id=?',(review_id,)).fetchone()
+            if not review: abort(404)
+            result=db.execute("UPDATE standalone_review_queue SET status='cancelled',error='Cancelled by user' WHERE id=? AND status='pending'",(review_id,))
+        flash('Review request cancelled.' if result.rowcount else 'The review request was not waiting to be sent.')
+        return redirect(url_for('customer_detail',customer_id=review['customer_id']))
+
+    @app.post('/reviews/<int:review_id>/retry')
+    @login_required
+    def retry_standalone_review(review_id):
+        with connection() as db:
+            review=db.execute('SELECT customer_id FROM standalone_review_queue WHERE id=?',(review_id,)).fetchone()
+            if not review: abort(404)
+            result=db.execute("UPDATE standalone_review_queue SET status='pending',error='' WHERE id=? AND status='failed' AND error IN ('Google review link missing','Customer or business email address missing')",(review_id,))
+        flash('Review request is queued again; check email and review settings.' if result.rowcount else 'Check delivery status before trying again.')
+        return redirect(url_for('customer_detail',customer_id=review['customer_id']))
+
+    def process_standalone_reviews():
+        while True:
+            with connection() as db:
+                db.execute('BEGIN IMMEDIATE')
+                item=db.execute("SELECT q.id,c.name,c.email,c.status FROM standalone_review_queue q JOIN customers c ON c.id=q.customer_id WHERE q.status='pending' AND q.due_at<=? AND c.status='Completed' ORDER BY q.due_at LIMIT 1",(int(time.time()),)).fetchone()
+                if not item: return
+                business=dict(db.execute('SELECT * FROM business_settings WHERE id=1').fetchone())
+                if not business['review_url'].startswith(('https://','http://')):
+                    db.execute("UPDATE standalone_review_queue SET status='failed',error='Google review link missing' WHERE id=?",(item['id'],)); continue
+                if not item['email'] or not business['business_email'] or not business['copy_email']:
+                    db.execute("UPDATE standalone_review_queue SET status='failed',error='Customer or business email address missing' WHERE id=?",(item['id'],)); continue
+                db.execute("UPDATE standalone_review_queue SET status='sending' WHERE id=?",(item['id'],))
+            body=review_body(item,business)
+            try:
+                send_message(item['email'],'Thank you for choosing '+business['business_name'],body,business,copy=True,html_override=review_html(item,business))
+            except Exception:
+                with connection() as db: db.execute("UPDATE standalone_review_queue SET status='failed',error='Delivery failed; check email setup' WHERE id=?",(item['id'],))
+            else:
+                with connection() as db: db.execute("UPDATE standalone_review_queue SET status='sent' WHERE id=?",(item['id'],))
+
     def process_messages():
         # Claim each item before delivery so overlapping workers do not send duplicates.
         while True:
@@ -789,7 +858,10 @@ def create_app(test_config=None):
             with connection() as db:
                 db.execute('BEGIN IMMEDIATE')
                 item=db.execute("SELECT q.id,q.kind,q.booking_id,b.appointment_date,b.appointment_time,b.address,b.postcode,c.name,c.email,c.status,c.repeat_reminder_days FROM message_queue q JOIN booking_requests b ON b.id=q.booking_id JOIN customers c ON c.id=b.customer_id WHERE q.status='pending' AND q.due_at<=? AND (q.kind NOT IN ('review','repeat') OR (c.status='Completed' AND b.id=(SELECT MAX(b2.id) FROM booking_requests b2 WHERE b2.customer_id=c.id AND b2.submitted_at IS NOT NULL))) ORDER BY q.due_at LIMIT 1",(now,)).fetchone()
-                if not item: return
+                if not item:
+                    db.commit()  # Release the claim lock before checking the separate queue.
+                    process_standalone_reviews()
+                    return
                 business=dict(db.execute('SELECT * FROM business_settings WHERE id=1').fetchone())
                 if item['status'] not in ('Booked','Completed'):
                     db.execute("UPDATE message_queue SET status='cancelled',error='Job no longer booked' WHERE id=?",(item['id'],)); continue
@@ -806,7 +878,7 @@ def create_app(test_config=None):
                 body=confirmation_body(item,business)
             elif item['kind']=='review':
                 subject='Thank you for choosing '+business['business_name']
-                body=(f"Hi {item['name']},\n\nThank you for choosing {business['business_name']}. We really appreciate your business.\n\nIf you have a couple of minutes, we would be very grateful if you could leave us a Google review. Your feedback helps our business.\n\n{business['review_url']}\n\nThank you,\n{business['owner_name']}\n{business['business_name']}")
+                body=review_body(item,business)
             else:
                 subject='Time to freshen up your carpets?'
                 body=(f"Hi {item['name']},\n\nThank you again for choosing {business['business_name']}. If you would like another carpet or upholstery clean, just reply to this email and we will be happy to help.\n\nIf you would prefer not to receive reminders, please reply and let us know.\n\nThank you,\n{business['owner_name']}\n{business['business_name']}")
@@ -871,7 +943,7 @@ def create_app(test_config=None):
             preferences=dict(db.execute('SELECT * FROM prospect_preferences WHERE id=1').fetchone())
         return render_template('prospect_search.html', preferences=preferences)
     from .documents import register_documents
-    register_documents(app, connection, login_required, send_message, email_html)
+    register_documents(app, connection, login_required, send_message, email_html, invoice_sent_completion)
     from .income import register_income
     register_income(app, connection, login_required, send_message, email_html)
     return app

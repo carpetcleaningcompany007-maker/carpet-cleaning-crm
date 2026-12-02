@@ -1,4 +1,4 @@
-import re, sqlite3, tempfile, unittest
+import html, re, sqlite3, tempfile, unittest
 from contextlib import closing
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -10,6 +10,28 @@ from werkzeug.wrappers import Response
 from pedro_workspace.app import create_app
 
 class WorkflowTest(unittest.TestCase):
+    def test_completed_without_appointment_schedules_one_review(self):
+        with tempfile.TemporaryDirectory() as folder:
+            dbpath=str(Path(folder)/'p.db'); sent=[]
+            app=create_app({'TESTING':True,'SECRET_KEY':'key','ADMIN_PASSWORD_HASH':generate_password_hash('password'),'DATABASE':dbpath,'SESSION_COOKIE_SECURE':False,'MAIL_SENDER':lambda *args: sent.append(args)})
+            client=Client(DispatcherMiddleware(Response('parent'),{'/pedro':app}),Response)
+            csrf=re.search(rb'name="csrf" value="([^"]+)',client.get('/pedro/login').data).group(1).decode()
+            client.post('/pedro/login',data={'username':'pedro','password':'password','csrf':csrf})
+            csrf=re.search(rb'name="csrf" value="([^"]+)',client.get('/pedro/customers').data).group(1).decode()
+            client.post('/pedro/customers',data={'csrf':csrf,'name':'Example Customer','email':'test@example.test'})
+            with closing(sqlite3.connect(dbpath)) as db:
+                db.execute("UPDATE business_settings SET business_email='felix@example.test',copy_email='paul@example.test',review_url='https://example.test/review'");db.commit()
+            for _ in range(2): client.post('/pedro/customers/1/mark-job',data={'csrf':csrf,'status':'Completed'})
+            with closing(sqlite3.connect(dbpath)) as db:
+                rows=db.execute('SELECT due_at,status FROM standalone_review_queue').fetchall()
+                self.assertEqual(len(rows),1);self.assertEqual(rows[0][1],'pending')
+                due=datetime.fromtimestamp(rows[0][0],ZoneInfo('Europe/London'))
+                self.assertGreaterEqual((due.hour,due.minute),(17,30))
+                db.execute('UPDATE standalone_review_queue SET due_at=0');db.commit()
+            app.extensions['pedro_process_messages']()
+            self.assertEqual(len(sent),1);self.assertIn('https://example.test/review',sent[0][2])
+            app.extensions['pedro_process_messages']();self.assertEqual(len(sent),1)
+
     def test_repeat_reminders_are_opt_in_and_once_only(self):
         with tempfile.TemporaryDirectory() as folder:
             dbpath=str(Path(folder)/'p.db'); sent=[]
@@ -64,10 +86,13 @@ class WorkflowTest(unittest.TestCase):
             confirmation_preview=client.get('/pedro/customers/1/preview-confirmation');self.assertIn(b'BOOKING CONFIRMED',confirmation_preview.data)
             detail=client.get('/pedro/customers/1');self.assertIn(b'filled.count.soap',detail.data);self.assertIn(b'Gate code at arrival',detail.data)
             app.extensions['pedro_process_messages']()
-            self.assertEqual(len(sent),2);self.assertIn('10:30',sent[1][2]); self.assertIn('furniture',sent[1][2]);self.assertIn(sent[1][6],confirmation_preview.data.decode())
+            self.assertEqual(len(sent),2);self.assertIn('10:30',sent[1][2]); self.assertIn('furniture',sent[1][2]);self.assertIn(sent[1][6],html.unescape(confirmation_preview.data.decode()))
             app.extensions['pedro_process_messages']();self.assertEqual(len(sent),2)
             client.post('/pedro/customers/1/mark-job',data={'csrf':csrf,'status':'Completed'})
             with closing(sqlite3.connect(dbpath)) as db:
+                due=db.execute("SELECT due_at FROM message_queue WHERE kind='review'").fetchone()[0]
+                scheduled=datetime.fromtimestamp(due,ZoneInfo('Europe/London'))
+                self.assertEqual(scheduled.date(),appointment.date());self.assertEqual((scheduled.hour,scheduled.minute),(17,30))
                 db.execute("UPDATE message_queue SET due_at=0 WHERE kind='review'")
                 db.execute("UPDATE customers SET status='Booked' WHERE id=1");db.commit()
             app.extensions['pedro_process_messages']();self.assertEqual(len(sent),2)

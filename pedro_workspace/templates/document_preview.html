@@ -9,7 +9,7 @@
   <a class="button" href="{{url_for('document_email',kind=kind,document_id=document.id)}}">Preview email</a>
   {% if document.status == 'Draft' %}<button type="button" id="print-document">Print or save as PDF</button>{% endif %}
   {% if document.status != 'Sending' %}<form method="post" action="{{url_for('document_delete',kind=kind,document_id=document.id)}}" data-confirm-delete data-kind="{{kind}}" data-sent="{{'no' if document.status == 'Draft' else 'yes'}}"><input type="hidden" name="csrf" value="{{csrf_token}}"><button class="document-delete">Delete {{kind}}</button></form>{% endif %}
-  <a href="{{url_for('documents',kind=kind)}}">All {{kind}}s</a>
+  <a class="button document-list-link" href="{{url_for('documents',kind=kind)}}">All {{kind}}s</a>
 </div>
 {% if document.pdf_snapshot %}<p class="note no-print">The original sent PDF is unchanged. Preview new layout shows how the document would look today, using current business details.</p>{% elif document.status != 'Draft' %}<p class="note no-print">This document was sent or is being processed.</p>{% endif %}
 {% if kind=='quote' %}
@@ -33,7 +33,7 @@
   <p>{% if document.income_accepted_date %}Accepted on {{document.income_accepted_date|document_date}}.{% else %}Not marked as accepted.{% endif %} <strong>Received: £{{'%.2f'|format(paid_pence/100)}}</strong> · Remaining: £{{'%.2f'|format((document.total_pence-paid_pence)/100)}}</p>
   <div class="document-actions">
     {% if document.status != 'Sending' %}{% if not document.income_accepted_date %}<form method="post" action="{{url_for('income_accept_invoice',document_id=document.id)}}"><input type="hidden" name="csrf" value="{{csrf_token}}"><button>Mark accepted</button></form>{% elif not payments %}<form method="post" action="{{url_for('income_unaccept_invoice',document_id=document.id)}}"><input type="hidden" name="csrf" value="{{csrf_token}}"><button class="document-delete">Undo acceptance</button></form>{% endif %}{% if document.total_pence > paid_pence %}<a class="button" href="{{url_for('income_record',document_id=document.id)}}">Record payment</a>{% endif %}{% endif %}
-    <a href="{{url_for('performance_money')}}">View income &amp; expenses</a>
+    <a class="button document-list-link" href="{{url_for('performance_money')}}">View income &amp; expenses</a>
   </div>
   {% if payments %}<div class="income-list">{% for payment in payments %}<article class="income-row"><div><strong>£{{'%.2f'|format(payment.amount_pence/100)}}</strong><span>{{payment.received_date|document_date}} · {{payment.method}}</span><a href="{{url_for('income_receipt',payment_id=payment.id)}}">View payment receipt</a></div></article>{% endfor %}</div>{% endif %}
   <p class="perf-footnote">An accepted invoice is not necessarily paid. Record a payment only when money is received.</p>
