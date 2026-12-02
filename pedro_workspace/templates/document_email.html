@@ -1,16 +1,23 @@
 {% extends 'base.html' %}{% block title %}{{label}} email{% endblock %}{% block content %}
-<section class="panel">
+{% macro email_actions() %}
+<form method="post" class="email-actions">
+  <input type="hidden" name="csrf" value="{{csrf_token}}"><input type="hidden" name="subject" value="{{subject}}"><input type="hidden" name="body" value="{{body}}">
+  <button type="submit" name="action" value="edit" class="email-edit-button">Edit message</button>
+  {% if document.reference == 'SAMPLE ONLY — NO PAYMENT DUE' %}<button type="submit" name="action" value="test">Send sample to this customer only</button>{% else %}<button type="submit" name="action" value="send">Send {{kind}} to customer</button>{% endif %}
+</form>
+{% endmacro %}
+<section class="panel email-review-panel">
   <p><a href="{{url_for('document_preview',kind=kind,document_id=document.id)}}">← Back to {{kind}}</a></p>
-  <h2>{{label}} email</h2>
+  <h2>{% if mode == 'edit' %}Edit {{kind}} email{% elif mode == 'sent' %}Saved {{kind}} email{% else %}Preview {{kind}} email{% endif %}</h2>
   {% with messages=get_flashed_messages() %}{% for message in messages %}<p class="note">{{message}}</p>{% endfor %}{% endwith %}
-  <p><strong>To:</strong> {{document.email or 'Add an email address to the customer record before sending'}}</p>
-  <p><a href="{{url_for('document_pdf',kind=kind,document_id=document.id)}}" target="_blank" rel="noopener">View the {{kind}} PDF</a> that will be attached.</p>
-  {% if mode == 'sent' %}<p><strong>Subject:</strong> {{subject}}</p><p>Status: {{document.status}}. This shows the saved email.</p>
-  {% elif mode == 'preview' %}<p><strong>Subject:</strong> {{subject}}</p><p>Check the message and attachment below. Nothing has been sent yet.</p>
-    <form method="post"><input type="hidden" name="csrf" value="{{csrf_token}}"><input type="hidden" name="subject" value="{{subject}}"><input type="hidden" name="body" value="{{body}}"><button type="submit" name="action" value="edit">Edit email</button> {% if document.reference == 'SAMPLE ONLY — NO PAYMENT DUE' %}<button type="submit" name="action" value="test">Send sample to this customer only</button>{% else %}<button type="submit" name="action" value="send">Send {{kind}} email</button>{% endif %}</form>
-  {% else %}<p>Make this message personal, then preview it before sending.</p>
-    <form method="post"><input type="hidden" name="csrf" value="{{csrf_token}}"><label>Subject<input name="subject" maxlength="200" required value="{{subject}}"></label><label>Your message<textarea name="body" rows="12" maxlength="10000" required>{{body}}</textarea></label><button type="submit" name="action" value="preview">Preview email</button></form>
+  <div class="email-envelope"><p><strong>To:</strong> {% if document.email %}{{document.email}}{% else %}No email address saved. <a href="{{url_for('customer_detail',customer_id=document.customer_id)}}">Add the customer’s email</a>{% endif %}</p>
+  {% if mode != 'edit' %}<p><strong>Subject:</strong> {{subject}}</p>{% endif %}
+  <p><strong>Attachment:</strong> <a href="{{url_for('document_pdf',kind=kind,document_id=document.id)}}" target="_blank" rel="noopener">View {{kind}} PDF</a></p></div>
+  {% if mode == 'sent' %}<p>Status: <strong>{{document.status}}</strong>. This is the saved email.</p>
+  {% elif mode == 'preview' %}<p>Check the complete email and attached PDF below. Nothing has been sent yet. Copies go to Felix and Paul when configured.</p>{{email_actions()}}
+  {% else %}<p>Make the message personal, then preview the complete email before sending.</p>
+    <form method="post" class="email-edit-form"><input type="hidden" name="csrf" value="{{csrf_token}}"><label>Subject<input name="subject" maxlength="200" required value="{{subject}}"></label><label>Your message<textarea name="body" rows="12" maxlength="10000" required>{{body}}</textarea></label><button type="submit" name="action" value="preview">Preview email</button></form>
   {% endif %}
 </section>
-{% if mode != 'edit' %}<section class="panel email-preview">{{email|safe}}</section>{% endif %}
+{% if mode != 'edit' %}<section class="panel email-render-panel"><h2>How the email will look</h2><iframe class="email-message-frame" title="Complete {{kind}} email preview" sandbox="allow-same-origin" srcdoc="{{email}}"></iframe></section>{% if mode == 'preview' %}<section class="panel email-bottom-actions"><p>Ready to send to <strong>{{document.email or 'the customer after adding their email address'}}</strong>?</p>{{email_actions()}}</section>{% endif %}<script src="{{url_for('static',filename='email-preview.js',v=1)}}" defer></script>{% endif %}
 {% endblock %}

@@ -289,5 +289,5 @@ def register_documents(app, connection, login_required, send_message, email_html
                 with connection() as db:db.execute("UPDATE documents SET status='Sent' WHERE id=?",(document_id,))
                 flash(label+' email sent.')
             return redirect(url_for('document_preview',kind=kind,document_id=document_id))
-        mode='preview' if request.method=='POST' and action=='preview' else 'edit'
+        mode='edit' if request.method=='POST' and action=='edit' else 'preview'
         return render_template('document_email.html',kind=kind,label=label,document=item,subject=subject,body=body,email=rendered,mode=mode)
