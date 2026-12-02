@@ -6,6 +6,7 @@ from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
 from contextlib import closing, contextmanager
 from datetime import timedelta
+from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from functools import wraps
 from pathlib import Path
 from flask import Flask, abort, flash, jsonify, redirect, render_template, request, session, url_for, send_file
@@ -17,7 +18,7 @@ from .website_sync import import_website_submission, marketing_source, authorize
 from .receipts import register_receipts, backup_reminder_due, CATEGORY_LABELS
 ROOT = Path(__file__).resolve().parent
 NAVIGATION = (
-    ('dashboard', 'Dashboard'), ('customers', 'Enquiries'), ('jobs', 'Jobs'),
+    ('dashboard', 'Dashboard'), ('customers', 'Customer library'), ('jobs', 'Jobs'),
     ('performance', 'Performance'), ('prospect_search', 'Business growth'),
     ('review_card', 'Google review QR'), ('documents', 'Quotes & invoices'), ('performance_money', 'Income & expenses'),
     ('receipts', 'Add a receipt'), ('business_settings', 'Business settings'),
@@ -72,6 +73,10 @@ def create_app(test_config=None):
         cols = {r[1] for r in db.execute('PRAGMA table_info(customers)')}
         if 'status' not in cols: db.execute("ALTER TABLE customers ADD COLUMN status TEXT NOT NULL DEFAULT 'Enquiry'")
         if 'repeat_reminder_days' not in cols: db.execute('ALTER TABLE customers ADD COLUMN repeat_reminder_days INTEGER NOT NULL DEFAULT 0')
+        if 'booking_outcome' not in cols: db.execute("ALTER TABLE customers ADD COLUMN booking_outcome TEXT NOT NULL DEFAULT ''")
+        if 'quoted_value_pence' not in cols: db.execute('ALTER TABLE customers ADD COLUMN quoted_value_pence INTEGER')
+        if 'booked_value_pence' not in cols: db.execute('ALTER TABLE customers ADD COLUMN booked_value_pence INTEGER')
+        if 'library_removed_at' not in cols: db.execute('ALTER TABLE customers ADD COLUMN library_removed_at INTEGER')
         business_cols = {r[1] for r in db.execute('PRAGMA table_info(business_settings)')}
         if not db.execute("SELECT 1 FROM workspace_migrations WHERE name='felix_owner_and_sectors'").fetchone():
             db.execute("UPDATE business_settings SET owner_name='Felix' WHERE lower(trim(owner_name))='pedro'")
@@ -91,6 +96,9 @@ def create_app(test_config=None):
         if 'pdf_snapshot' not in document_cols: db.execute('ALTER TABLE documents ADD COLUMN pdf_snapshot BLOB')
         if 'deleted_at' not in document_cols: db.execute('ALTER TABLE documents ADD COLUMN deleted_at INTEGER')
         if 'income_accepted_date' not in document_cols: db.execute("ALTER TABLE documents ADD COLUMN income_accepted_date TEXT NOT NULL DEFAULT ''")
+        if 'quote_accepted_date' not in document_cols: db.execute("ALTER TABLE documents ADD COLUMN quote_accepted_date TEXT NOT NULL DEFAULT ''")
+        if 'source_quote_id' not in document_cols: db.execute('ALTER TABLE documents ADD COLUMN source_quote_id INTEGER')
+        db.execute('CREATE UNIQUE INDEX IF NOT EXISTS documents_source_quote_unique ON documents(source_quote_id) WHERE source_quote_id IS NOT NULL')
         for field in ('sent_recipient','sent_subject','sent_body','sent_html'):
             if field not in document_cols: db.execute(f"ALTER TABLE documents ADD COLUMN {field} TEXT NOT NULL DEFAULT ''")
         db.execute('''CREATE TABLE IF NOT EXISTS income_entries (
@@ -374,7 +382,7 @@ def create_app(test_config=None):
             db.execute('CREATE TABLE IF NOT EXISTS formspree_imports (source_key TEXT PRIMARY KEY, customer_id INTEGER, raw_json TEXT NOT NULL, flag TEXT NOT NULL)')
             rows=[dict(r) for r in db.execute("""SELECT c.*, EXISTS(SELECT 1 FROM whatconverts_leads w WHERE w.customer_id=c.id) AS has_whatconverts,
                 EXISTS(SELECT 1 FROM formspree_imports f WHERE f.customer_id=c.id) AS has_website FROM customers c
-                WHERE (c.name LIKE ? OR c.email LIKE ? OR c.phone LIKE ? OR c.notes LIKE ?) ORDER BY c.name COLLATE NOCASE""",tuple('%'+text_query+'%' for _ in range(4)))]
+                WHERE c.library_removed_at IS NULL AND (c.name LIKE ? OR c.email LIKE ? OR c.phone LIKE ? OR c.notes LIKE ?) ORDER BY c.name COLLATE NOCASE""",tuple('%'+text_query+'%' for _ in range(4)))]
             by_id={r['id']:r for r in rows}
             for r in rows: r['whatconverts_summary']=[]
             for r in rows: r['google_ads']=False
@@ -392,6 +400,60 @@ def create_app(test_config=None):
         elif source=='google_ads': rows=[r for r in rows if r['google_ads']]
         elif source=='other': rows=[r for r in rows if not r['has_website'] and not r['has_whatconverts']]
         return render_template('customers.html', rows=rows,query=query,source=source)
+
+    @app.route('/customers/<int:customer_id>/booking-outcome',methods=['GET','POST'])
+    @login_required
+    def customer_booking_outcome(customer_id):
+        with connection() as db:
+            customer=db.execute('SELECT * FROM customers WHERE id=? AND library_removed_at IS NULL',(customer_id,)).fetchone()
+            if not customer: abort(404)
+            choice=request.values.get('choice','')
+            if choice not in ('yes','no'): abort(400)
+            if request.method=='POST':
+                if choice=='no':
+                    db.execute("UPDATE customers SET booking_outcome='no',status='Closed' WHERE id=?",(customer_id,))
+                    db.execute("UPDATE message_queue SET status='cancelled',error='Job marked not booked' WHERE status='pending' AND booking_id IN (SELECT id FROM booking_requests WHERE customer_id=?)",(customer_id,))
+                    return render_template('customer_not_booked.html',customer=dict(customer))
+                try:
+                    def amount(field):
+                        raw=request.form.get(field,'').strip()
+                        if not raw: return None
+                        value=Decimal(raw)
+                        if not value.is_finite() or value<0 or value>1000000 or value.as_tuple().exponent < -2: raise ValueError()
+                        return int((value*100).quantize(Decimal('1'),rounding=ROUND_HALF_UP))
+                    quoted=amount('quoted_value'); booked=amount('booked_value')
+                except (InvalidOperation, ValueError):
+                    flash('Enter amounts in pounds, with up to two decimal places.')
+                    return render_template('customer_booking_outcome.html',customer=dict(customer)),400
+                db.execute("UPDATE customers SET booking_outcome='yes',status=CASE WHEN status='Completed' THEN status ELSE 'Booked' END,quoted_value_pence=?,booked_value_pence=? WHERE id=?",(quoted,booked,customer_id))
+                flash('Job marked as booked. Values saved; payments are recorded separately.')
+                return redirect(url_for('customers'))
+        return render_template('customer_booking_outcome.html',customer=dict(customer))
+
+    @app.post('/customers/<int:customer_id>/remove-from-library')
+    @login_required
+    def customer_remove_from_library(customer_id):
+        with connection() as db:
+            result=db.execute("UPDATE customers SET library_removed_at=? WHERE id=? AND booking_outcome='no' AND library_removed_at IS NULL",(int(time.time()),customer_id))
+        if not result.rowcount: abort(404)
+        flash('Record removed from the customer library. You can restore it from removed customers; invoices and payments are kept.')
+        return redirect(url_for('customers'))
+
+    @app.get('/customers/removed')
+    @login_required
+    def removed_customers():
+        with connection() as db:
+            rows=[dict(row) for row in db.execute('SELECT id,name,email,phone FROM customers WHERE library_removed_at IS NOT NULL ORDER BY library_removed_at DESC')]
+        return render_template('customers_removed.html',rows=rows)
+
+    @app.post('/customers/<int:customer_id>/restore-to-library')
+    @login_required
+    def restore_customer_to_library(customer_id):
+        with connection() as db:
+            result=db.execute('UPDATE customers SET library_removed_at=NULL WHERE id=? AND library_removed_at IS NOT NULL',(customer_id,))
+        if not result.rowcount: abort(404)
+        flash('Customer restored to the library.')
+        return redirect(url_for('removed_customers'))
     @app.get('/jobs')
     @login_required
     def jobs():
@@ -405,7 +467,7 @@ def create_app(test_config=None):
         status=request.form.get('status','')
         if status not in ('Booked','Completed'): abort(400)
         with connection() as db:
-            result=db.execute('UPDATE customers SET status=? WHERE id=?',(status,customer_id))
+            result=db.execute("UPDATE customers SET status=?,booking_outcome='yes' WHERE id=?",(status,customer_id))
             if not result.rowcount: abort(404)
             review_scheduled = schedule_review(db,customer_id) if status=='Completed' else False
         flash('Marked as '+status.lower()+'. The enquiry is still in your enquiry library.')
@@ -429,6 +491,7 @@ def create_app(test_config=None):
                 if reminder_days not in (0,90,180,365): abort(400)
                 if not name: abort(400)
                 db.execute('UPDATE customers SET name=?,email=?,phone=?,notes=?,status=?,repeat_reminder_days=? WHERE id=?',(name,email,phone,request.form.get('notes','')[:8000],status,reminder_days,customer_id))
+                if status in ('Booked','Completed'): db.execute("UPDATE customers SET booking_outcome='yes' WHERE id=?",(customer_id,))
                 if not reminder_days:
                     db.execute("UPDATE message_queue SET status='cancelled',error='Repeat reminder switched off' WHERE kind='repeat' AND status='pending' AND booking_id IN (SELECT id FROM booking_requests WHERE customer_id=?)",(customer_id,))
                 elif row['repeat_reminder_days'] and row['repeat_reminder_days'] != reminder_days:
@@ -479,7 +542,7 @@ def create_app(test_config=None):
                     flash('Appointment saved. A booking confirmation has been queued for email.')
                 else:
                     flash('Appointment saved. No confirmation email was queued: add an email address and a future appointment if needed.')
-            db.execute("UPDATE customers SET status='Booked' WHERE id=?",(customer_id,))
+            db.execute("UPDATE customers SET status='Booked',booking_outcome='yes' WHERE id=?",(customer_id,))
         if booking and customer['status']!='Completed': flash('Appointment updated. Please tell the customer separately if the time changed.')
         return redirect(url_for('customer_detail',customer_id=customer_id))
 
@@ -657,7 +720,7 @@ def create_app(test_config=None):
                     return render_template('public_booking.html',booking=dict(row),error='Please complete all the fields.'),400
                 updated=db.execute('UPDATE booking_requests SET submitted_at=?,address=?,postcode=?,what3words=?,access_info=? WHERE id=? AND submitted_at IS NULL AND expires_at>=?',(now,address,postcode,what3words,access_info,row['id'],now))
                 if updated.rowcount:
-                    db.execute("UPDATE customers SET name=?,email=?,phone=?,status='Booked' WHERE id=?",(name,email,phone,row['customer_id']))
+                    db.execute("UPDATE customers SET name=?,email=?,phone=?,status='Booked',booking_outcome='yes' WHERE id=?",(name,email,phone,row['customer_id']))
                     appointment=datetime.strptime(row['appointment_date']+' '+row['appointment_time'],'%Y-%m-%d %H:%M').replace(tzinfo=ZoneInfo('Europe/London'))
                     review_due=max(appointment.replace(hour=19,minute=0),appointment+timedelta(hours=2))
                     db.execute("INSERT OR IGNORE INTO message_queue(booking_id,kind,due_at) VALUES(?,'confirmation',?)",(row['id'],now))

@@ -71,7 +71,7 @@ def register_documents(app, connection, login_required, send_message, email_html
             customers=[dict(r) for r in db.execute('SELECT id,name,email FROM customers ORDER BY name COLLATE NOCASE')]
             current=db.execute('SELECT * FROM documents WHERE id=? AND kind=? AND deleted_at IS NULL',(document_id,kind)).fetchone() if document_id else None
             if document_id and not current: abort(404)
-            if current and (current['status'] != 'Draft' or current['income_accepted_date']) and request.method=='POST':
+            if current and (current['status'] != 'Draft' or current['income_accepted_date'] or current['quote_accepted_date']) and request.method=='POST':
                 flash('This document has been sent, accepted or is being processed. Create a new draft for changes.'); return redirect(url_for('document_preview',kind=kind,document_id=document_id))
             if request.method=='POST':
                 try:
@@ -94,7 +94,7 @@ def register_documents(app, connection, login_required, send_message, email_html
                     reference=request.form.get('reference','').strip()[:255]; address=request.form.get('address','').strip()[:1000]; notes=request.form.get('notes','').strip()[:3000]
                     values=(customer_id,document_date,due_date,reference,address,notes,json.dumps(lines,ensure_ascii=False),total)
                     if current:
-                        updated=db.execute("UPDATE documents SET customer_id=?,document_date=?,due_date=?,reference=?,address=?,notes=?,lines_json=?,total_pence=? WHERE id=? AND kind=? AND status='Draft' AND deleted_at IS NULL AND income_accepted_date=''",values+(document_id,kind))
+                        updated=db.execute("UPDATE documents SET customer_id=?,document_date=?,due_date=?,reference=?,address=?,notes=?,lines_json=?,total_pence=? WHERE id=? AND kind=? AND status='Draft' AND deleted_at IS NULL AND income_accepted_date='' AND quote_accepted_date=''",values+(document_id,kind))
                         if not updated.rowcount: abort(409)
                     else:
                         document_id=db.execute('INSERT INTO documents(customer_id,document_date,due_date,reference,address,notes,lines_json,total_pence,kind,created_at) VALUES(?,?,?,?,?,?,?,?,?,?)',values+(kind,int(time.time()))).lastrowid
@@ -120,9 +120,49 @@ def register_documents(app, connection, login_required, send_message, email_html
         with connection() as db:
             row=db.execute('SELECT d.*,c.name,c.email,c.phone FROM documents d JOIN customers c ON c.id=d.customer_id WHERE d.id=? AND d.kind=? AND d.deleted_at IS NULL',(document_id,kind)).fetchone()
             payments=[dict(r) for r in db.execute('SELECT * FROM income_entries WHERE invoice_id=? AND deleted_at IS NULL ORDER BY received_date DESC,id DESC',(document_id,))] if kind=='invoice' else []
+            linked_invoice=db.execute("SELECT id,deleted_at FROM documents WHERE kind='invoice' AND source_quote_id=?",(document_id,)).fetchone() if kind=='quote' else None
         if not row: abort(404)
         item=dict(row); item['lines']=json.loads(item['lines_json'])
-        return render_template('document_preview.html',kind=kind,label=label,document=item,payments=payments,paid_pence=sum(p['amount_pence'] for p in payments))
+        return render_template('document_preview.html',kind=kind,label=label,document=item,payments=payments,paid_pence=sum(p['amount_pence'] for p in payments),linked_invoice=dict(linked_invoice) if linked_invoice else None)
+
+    @app.post('/documents/quote/<int:document_id>/accept')
+    @login_required
+    def quote_accept(document_id):
+        today=datetime.now(ZoneInfo('Europe/London')).date().isoformat()
+        with connection() as db:
+            result=db.execute("UPDATE documents SET quote_accepted_date=? WHERE id=? AND kind='quote' AND deleted_at IS NULL AND status NOT IN ('Sending','Delivery needs checking') AND quote_accepted_date=''",(today,document_id))
+        flash('Quote marked as accepted.' if result.rowcount else 'This quote is unavailable, already accepted or its delivery needs checking.')
+        return redirect(url_for('document_preview',kind='quote',document_id=document_id))
+
+    @app.post('/documents/quote/<int:document_id>/unaccept')
+    @login_required
+    def quote_unaccept(document_id):
+        with connection() as db:
+            result=db.execute("UPDATE documents SET quote_accepted_date='' WHERE id=? AND kind='quote' AND deleted_at IS NULL AND status!='Sending' AND NOT EXISTS (SELECT 1 FROM documents i WHERE i.source_quote_id=documents.id)",(document_id,))
+        flash('Quote acceptance removed.' if result.rowcount else 'Acceptance cannot be removed once an invoice has been created.')
+        return redirect(url_for('document_preview',kind='quote',document_id=document_id))
+
+    @app.post('/documents/quote/<int:document_id>/create-invoice')
+    @login_required
+    def quote_create_invoice(document_id):
+        with connection() as db:
+            db.execute('BEGIN IMMEDIATE')
+            quote=db.execute("SELECT * FROM documents WHERE id=? AND kind='quote' AND deleted_at IS NULL",(document_id,)).fetchone()
+            if not quote: abort(404)
+            if not quote['quote_accepted_date'] or quote['status'] in ('Sending','Delivery needs checking'):
+                flash('Mark the quote accepted before creating an invoice.')
+                return redirect(url_for('document_preview',kind='quote',document_id=document_id))
+            existing=db.execute("SELECT id,deleted_at FROM documents WHERE kind='invoice' AND source_quote_id=?",(document_id,)).fetchone()
+            if existing:
+                if existing['deleted_at']:
+                    flash('An invoice has already been created from this quote. Restore it from deleted invoices if needed.')
+                    return redirect(url_for('documents',kind='invoice',deleted=1))
+                flash('An invoice has already been created from this quote.')
+                return redirect(url_for('document_preview',kind='invoice',document_id=existing['id']))
+            today=datetime.now(ZoneInfo('Europe/London')).date().isoformat()
+            new_id=db.execute("INSERT INTO documents(kind,customer_id,document_date,due_date,reference,address,notes,lines_json,total_pence,created_at,source_quote_id) VALUES('invoice',?,?, '',?,?,?,?,?,?,?)",(quote['customer_id'],today,quote['reference'],quote['address'],quote['notes'],quote['lines_json'],quote['total_pence'],int(time.time()),document_id)).lastrowid
+        flash('Invoice created as a draft from the accepted quote. Check the details before sending.')
+        return redirect(url_for('document_preview',kind='invoice',document_id=new_id))
 
     def find_document(db,kind,document_id):
         row=db.execute('SELECT d.*,c.name,c.email,c.phone FROM documents d JOIN customers c ON c.id=d.customer_id WHERE d.id=? AND d.kind=? AND d.deleted_at IS NULL',(document_id,kind)).fetchone()

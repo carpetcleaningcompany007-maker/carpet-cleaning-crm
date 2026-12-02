@@ -3,7 +3,7 @@
 {% block content %}
 {% with messages=get_flashed_messages() %}{% for message in messages %}<p class="note">{{message}}</p>{% endfor %}{% endwith %}
 <div class="document-actions no-print">
-  {% if document.status == 'Draft' and not document.income_accepted_date %}<a class="button" href="{{url_for('document_edit',kind=kind,document_id=document.id)}}">Edit draft</a>{% endif %}
+  {% if document.status == 'Draft' and not document.income_accepted_date and not document.quote_accepted_date %}<a class="button" href="{{url_for('document_edit',kind=kind,document_id=document.id)}}">Edit draft</a>{% endif %}
   <a class="button" href="{{url_for('document_pdf',kind=kind,document_id=document.id)}}" target="_blank" rel="noopener">{{'Original sent PDF' if document.pdf_snapshot else 'Preview PDF'}}</a>
   {% if document.pdf_snapshot %}<a class="button" href="{{url_for('document_layout_preview',kind=kind,document_id=document.id)}}" target="_blank" rel="noopener">Preview new layout</a>{% endif %}
   <a class="button" href="{{url_for('document_email',kind=kind,document_id=document.id)}}">Preview email</a>
@@ -12,6 +12,21 @@
   <a href="{{url_for('documents',kind=kind)}}">All {{kind}}s</a>
 </div>
 {% if document.pdf_snapshot %}<p class="note no-print">The original sent PDF is unchanged. Preview new layout shows how the document would look today, using current business details.</p>{% elif document.status != 'Draft' %}<p class="note no-print">This document was sent or is being processed.</p>{% endif %}
+{% if kind=='quote' %}
+<section class="panel no-print invoice-income-panel">
+  <h2>Quote decision</h2>
+  {% if document.quote_accepted_date %}
+    <p>Accepted on {{document.quote_accepted_date|document_date}}. You can create an invoice using these details.</p>
+    {% if linked_invoice %}
+      {% if linked_invoice.deleted_at %}<p>An invoice has already been created. <a href="{{url_for('documents',kind='invoice',deleted=1)}}">View deleted invoices</a> to restore it.</p>{% else %}<a class="button" href="{{url_for('document_preview',kind='invoice',document_id=linked_invoice.id)}}">View invoice created from quote</a>{% endif %}
+    {% else %}
+      <div class="document-actions"><form method="post" action="{{url_for('quote_create_invoice',document_id=document.id)}}"><input type="hidden" name="csrf" value="{{csrf_token}}"><button>Create draft invoice</button></form><form method="post" action="{{url_for('quote_unaccept',document_id=document.id)}}"><input type="hidden" name="csrf" value="{{csrf_token}}"><button class="document-delete">Undo acceptance</button></form></div>
+    {% endif %}
+  {% elif document.status not in ('Sending','Delivery needs checking') %}
+    <p>Once the customer agrees to this quote, mark it accepted to create an invoice.</p><form method="post" action="{{url_for('quote_accept',document_id=document.id)}}"><input type="hidden" name="csrf" value="{{csrf_token}}"><button>Mark quote accepted</button></form>
+  {% endif %}
+</section>
+{% endif %}
 {% if kind=='invoice' and document.reference != 'SAMPLE ONLY — NO PAYMENT DUE' %}
 <section class="panel no-print invoice-income-panel">
   <h2>Income and payments</h2>

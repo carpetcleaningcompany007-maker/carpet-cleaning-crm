@@ -1,0 +1,8 @@
+{% extends 'base.html' %}{% block title %}Record a booking{% endblock %}{% block content %}
+<section class="panel"><h2>{{customer.name}}</h2><p>Enter the amounts you know for this job. You can leave either blank and add it later.</p>
+{% with messages=get_flashed_messages() %}{% for message in messages %}<p class="error">{{message}}</p>{% endfor %}{% endwith %}
+<form method="post" class="customer-form"><input type="hidden" name="csrf" value="{{csrf_token}}"><input type="hidden" name="choice" value="yes">
+<label>Quote amount (£)<input type="number" name="quoted_value" min="0" max="1000000" step="0.01" inputmode="decimal" value="{{'%.2f'|format(customer.quoted_value_pence/100) if customer.quoted_value_pence is not none else ''}}"></label>
+<label>Agreed job value (£)<input type="number" name="booked_value" min="0" max="1000000" step="0.01" inputmode="decimal" value="{{'%.2f'|format(customer.booked_value_pence/100) if customer.booked_value_pence is not none else ''}}"></label>
+<p>The job value is what the customer agreed to pay. Record payments separately in Income &amp; expenses; this figure is not profit.</p><div><button>Save booking</button> <a href="{{url_for('customers')}}">Cancel</a></div></form></section>
+{% endblock %}

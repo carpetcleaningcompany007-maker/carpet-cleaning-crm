@@ -8,6 +8,39 @@ from werkzeug.wrappers import Response
 from pedro_workspace.app import create_app
 
 class DocumentsTest(unittest.TestCase):
+    def test_accepted_quote_creates_one_editable_draft_invoice(self):
+        with tempfile.TemporaryDirectory() as folder:
+            db_path=Path(folder)/'pedro.db'; sent=[]
+            app=create_app({'TESTING':True,'SECRET_KEY':'test','ADMIN_PASSWORD_HASH':generate_password_hash('password'),'DATABASE':str(db_path),'SESSION_COOKIE_SECURE':False,'MAIL_SENDER':lambda *args:sent.append(args)})
+            client=Client(DispatcherMiddleware(Response('parent'),{'/pedro':app}),Response)
+            self.assertEqual(client.post('/pedro/documents/quote/1/create-invoice').status_code,400)
+            csrf=re.search(rb'name="csrf" value="([^"]+)',client.get('/pedro/login').data).group(1).decode()
+            client.post('/pedro/login',data={'username':'pedro','password':'password','csrf':csrf})
+            csrf=re.search(rb'name="csrf" value="([^"]+)',client.get('/pedro/customers').data).group(1).decode()
+            client.post('/pedro/customers',data={'csrf':csrf,'name':'Example','email':'example@example.test'})
+            created=client.post('/pedro/documents/quote/new',data={'csrf':csrf,'customer_id':'1','document_date':'2026-12-01','reference':'Office','address':'1 Test Road','notes':'Thanks','description':['Carpet clean','Protection'],'quantity':['1','2'],'unit_price':['100','25']})
+            quote=created.headers['Location']
+            self.assertIn(b'Mark quote accepted',client.get(quote).data)
+            self.assertEqual(client.post(quote+'/create-invoice',data={'csrf':csrf}).headers['Location'],quote)
+            client.post(quote+'/accept',data={'csrf':csrf})
+            self.assertIn(b'Create draft invoice',client.get(quote).data)
+            invoice=client.post(quote+'/create-invoice',data={'csrf':csrf}).headers['Location']
+            self.assertIn('/documents/invoice/',invoice)
+            self.assertEqual(client.post(quote+'/create-invoice',data={'csrf':csrf}).headers['Location'],invoice)
+            self.assertIn(b'Edit draft',client.get(invoice).data)
+            with closing(sqlite3.connect(db_path)) as db:
+                db.row_factory=sqlite3.Row
+                items=db.execute('SELECT * FROM documents ORDER BY id').fetchall()
+                self.assertEqual(len(items),2)
+                q,i=items
+                for field in ('customer_id','reference','address','notes','lines_json','total_pence'): self.assertEqual(q[field],i[field])
+                self.assertEqual(i['status'],'Draft');self.assertEqual(i['source_quote_id'],q['id'])
+            self.assertEqual(sent,[])
+            client.post(invoice+'/delete',data={'csrf':csrf})
+            self.assertIn('deleted=1',client.post(quote+'/create-invoice',data={'csrf':csrf}).headers['Location'])
+            client.post(quote+'/unaccept',data={'csrf':csrf})
+            self.assertIn(b'Accepted on',client.get(quote).data)
+
     def test_deleted_documents_are_recoverable_private_and_keep_sent_snapshot(self):
         with tempfile.TemporaryDirectory() as folder:
             db_path=Path(folder)/'pedro.db'

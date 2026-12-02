@@ -36,6 +36,8 @@ class ReceiptTests(unittest.TestCase):
         self.assertEqual(self.add(supplier='=1+2').status_code, 302)
         self.assertEqual(self.add(supplier='Garage', category='Fuel and vehicle').status_code, 302)
         self.assertIn(b'Garage', self.client.get('/receipts').data)
+        self.assertIn(b'receipt-pdf-icon', self.client.get('/receipts').data)
+        self.assertEqual(self.client.get('/receipts/1/preview').data, b'%PDF-1.4\nreceipt')
         response = self.client.get('/receipts/1/file')
         self.assertEqual(response.data, b'%PDF-1.4\nreceipt')
         self.assertIn('attachment', response.headers['Content-Disposition'])

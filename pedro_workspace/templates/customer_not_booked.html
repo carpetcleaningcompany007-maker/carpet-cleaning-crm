@@ -1,0 +1,4 @@
+{% extends 'base.html' %}{% block title %}Not booked{% endblock %}{% block content %}
+<section class="panel"><h2>{{customer.name}} was not booked</h2><p>Would you like to remove this customer record from the library?</p><p>You can restore it later. Any invoices and payments will be kept.</p>
+<div class="document-actions"><form method="post" action="{{url_for('customer_remove_from_library',customer_id=customer.id)}}"><input type="hidden" name="csrf" value="{{csrf_token}}"><button>Yes, remove record</button></form><a class="button" href="{{url_for('customers')}}">No, keep record</a></div></section>
+{% endblock %}
