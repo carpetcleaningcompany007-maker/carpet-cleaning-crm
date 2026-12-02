@@ -23,5 +23,5 @@
     {% elif row.status != 'Sending' %}<form method="post" action="{{url_for('document_delete',kind=kind,document_id=row.id)}}" data-confirm-delete data-kind="{{kind}}" data-sent="{{'yes' if row.status != 'Draft' else 'no'}}"><input type="hidden" name="csrf" value="{{csrf_token}}"><button class="document-delete">Delete</button></form>{% endif %}</td>
   </tr>{% endfor %}</tbody></table></div>{% else %}<p>No {{'deleted ' if deleted else ''}}{{kind}}s yet.</p>{% endif %}
 </section>
-<script src="{{url_for('static',filename='document.js',v='documents-2')}}" defer></script>
+<script src="{{url_for('static',filename='document.js',v='documents-3')}}" defer></script>
 {% endblock %}

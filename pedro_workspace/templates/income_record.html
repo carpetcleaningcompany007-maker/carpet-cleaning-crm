@@ -1,0 +1,20 @@
+{% extends 'base.html' %}
+{% block title %}{{'Record a payment' if item else 'Add income'}}{% endblock %}
+{% block content %}
+<section class="panel income-form-panel">
+  <p><a href="{{url_for('document_preview',kind='invoice',document_id=item.id) if item else url_for('performance_money')}}">← Back</a></p>
+  <h2>{{'Record a payment' if item else 'Add income'}}</h2>
+  {% with messages=get_flashed_messages() %}{% for message in messages %}<p class="receipt-notice" role="alert">{{message}}</p>{% endfor %}{% endwith %}
+  {% if item %}<p>Invoice INV-{{'%04d'|format(item.id)}} · {{item.name}}<br><strong>Remaining: £{{'%.2f'|format(remaining/100)}}</strong></p>{% else %}<p>Use this for income received without an invoice in the workspace.</p>{% endif %}
+  {% if not item or remaining > 0 %}<form method="post" class="document-form">
+    <input type="hidden" name="csrf" value="{{csrf_token}}">
+    {% if not item %}<label>Who paid you?<input name="payer" maxlength="200" required value="{{request.form.get('payer','')}}"></label>{% endif %}
+    <label>Payment date<input type="date" name="received_date" required value="{{request.form.get('received_date',today)}}"></label>
+    <label>Amount received (£)<input type="number" min="0.01" step="0.01" name="amount" required value="{{request.form.get('amount', '%.2f'|format(remaining/100) if item else '')}}"></label>
+    <label>Payment method<select name="method">{% for method in methods %}<option {{'selected' if request.form.get('method','Not specified')==method}}>{{method}}</option>{% endfor %}</select></label>
+    <label>What was it for?{% if item %} (optional){% endif %}<input name="description" maxlength="300" {{'required' if not item}} value="{{request.form.get('description','')}}" placeholder="{{'Invoice payment' if item else 'For example, carpet cleaning'}}"></label>
+    <p>Only save this when the money has actually been received.</p>
+    <button type="submit">Save payment</button>
+  </form>{% else %}<p>This invoice is fully paid.</p>{% endif %}
+</section>
+{% endblock %}

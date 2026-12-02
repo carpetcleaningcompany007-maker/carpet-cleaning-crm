@@ -1,0 +1,16 @@
+{% extends 'base.html' %}
+{% block title %}Payment receipt email{% endblock %}
+{% block content %}
+<section class="panel">
+  <p><a href="{{url_for('income_receipt',payment_id=payment.id)}}">← Back to receipt</a></p>
+  <h2>Payment receipt email</h2>
+  {% with messages=get_flashed_messages() %}{% for message in messages %}<p class="note" role="status">{{message}}</p>{% endfor %}{% endwith %}
+  <p><strong>To:</strong> {{payment.sent_recipient if mode=='sent' else (payment.email or 'Add an email address to the customer record before sending')}}</p>
+  <p><a href="{{url_for('income_receipt_pdf',payment_id=payment.id)}}" target="_blank" rel="noopener">View the receipt PDF</a> that will be attached.</p>
+  {% if mode == 'sent' %}<p><strong>Subject:</strong> {{subject}}</p><p>Status: {{payment.email_status}}. This shows the saved email.</p>
+  {% elif mode == 'preview' %}<p><strong>Subject:</strong> {{subject}}</p><p>Check the message and attachment. Nothing has been sent yet.</p>
+    <form method="post"><input type="hidden" name="csrf" value="{{csrf_token}}"><input type="hidden" name="subject" value="{{subject}}"><input type="hidden" name="body" value="{{body}}"><button name="action" value="edit">Edit email</button> <button name="action" value="send">Send receipt email</button></form>
+  {% else %}<p>Personalise the message and preview it before sending.</p><form method="post" class="document-form"><input type="hidden" name="csrf" value="{{csrf_token}}"><label>Subject<input name="subject" maxlength="200" required value="{{subject}}"></label><label>Your message<textarea name="body" rows="10" maxlength="10000" required>{{body}}</textarea></label><button name="action" value="preview">Preview email</button></form>{% endif %}
+</section>
+{% if mode != 'edit' %}<section class="panel email-preview">{{email|safe}}</section>{% endif %}
+{% endblock %}

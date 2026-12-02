@@ -10,6 +10,31 @@ from werkzeug.wrappers import Response
 from pedro_workspace.app import create_app
 
 class WorkflowTest(unittest.TestCase):
+    def test_repeat_reminders_are_opt_in_and_once_only(self):
+        with tempfile.TemporaryDirectory() as folder:
+            dbpath=str(Path(folder)/'p.db'); sent=[]
+            app=create_app({'TESTING':True,'SECRET_KEY':'key','ADMIN_PASSWORD_HASH':generate_password_hash('password'),'DATABASE':dbpath,'SESSION_COOKIE_SECURE':False,'MAIL_SENDER':lambda *args: sent.append(args)})
+            client=Client(DispatcherMiddleware(Response('parent'),{'/pedro':app}),Response)
+            csrf=re.search(rb'name="csrf" value="([^"]+)',client.get('/pedro/login').data).group(1).decode()
+            client.post('/pedro/login',data={'username':'pedro','password':'password','csrf':csrf})
+            csrf=re.search(rb'name="csrf" value="([^"]+)',client.get('/pedro/customers').data).group(1).decode()
+            client.post('/pedro/customers',data={'csrf':csrf,'name':'Example','email':'test@example.test'})
+            with closing(sqlite3.connect(dbpath)) as db:
+                db.execute("UPDATE business_settings SET business_email='felix@example.test',copy_email='paul@example.test',review_url='https://example.test/review'");db.commit()
+            appointment=datetime.now(ZoneInfo('Europe/London'))+timedelta(days=1)
+            client.post('/pedro/customers/1/appointment',data={'csrf':csrf,'date':appointment.strftime('%Y-%m-%d'),'time':'10:00'})
+            client.post('/pedro/customers/1/mark-job',data={'csrf':csrf,'status':'Completed'})
+            with closing(sqlite3.connect(dbpath)) as db:
+                self.assertEqual(db.execute("SELECT count(*) FROM message_queue WHERE kind='repeat'").fetchone()[0],0)
+            client.post('/pedro/customers/1',data={'csrf':csrf,'name':'Example','email':'test@example.test','status':'Completed','repeat_reminder_days':'180'})
+            with closing(sqlite3.connect(dbpath)) as db:
+                self.assertEqual(db.execute("SELECT count(*) FROM message_queue WHERE kind='repeat' AND status='pending'").fetchone()[0],1)
+                db.execute("UPDATE message_queue SET due_at=0 WHERE kind='repeat'");db.commit()
+            app.extensions['pedro_process_messages']()
+            self.assertEqual(sum('freshen' in message[1] for message in sent),1)
+            app.extensions['pedro_process_messages']()
+            self.assertEqual(sum('freshen' in message[1] for message in sent),1)
+
     def test_booking_form_and_messages(self):
         with tempfile.TemporaryDirectory() as folder:
             dbpath=str(Path(folder)/'p.db'); sent=[]
@@ -35,19 +60,25 @@ class WorkflowTest(unittest.TestCase):
             self.assertIn(b'Booked',client.get('/pedro/jobs').data)
             client.post(link,data={'csrf':customer_csrf,'name':'Test Customer','email':'test@example.test','phone':'07000000000','address':'1 Test Road','postcode':'OX1 1AA'})
             with closing(sqlite3.connect(dbpath)) as db:
-                self.assertEqual(db.execute('SELECT count(*) FROM message_queue').fetchone()[0],2)
+                self.assertEqual(db.execute('SELECT count(*) FROM message_queue').fetchone()[0],1)
             confirmation_preview=client.get('/pedro/customers/1/preview-confirmation');self.assertIn(b'BOOKING CONFIRMED',confirmation_preview.data)
             detail=client.get('/pedro/customers/1');self.assertIn(b'filled.count.soap',detail.data);self.assertIn(b'Gate code at arrival',detail.data)
             app.extensions['pedro_process_messages']()
             self.assertEqual(len(sent),2);self.assertIn('10:30',sent[1][2]); self.assertIn('furniture',sent[1][2]);self.assertIn(sent[1][6],confirmation_preview.data.decode())
             app.extensions['pedro_process_messages']();self.assertEqual(len(sent),2)
+            client.post('/pedro/customers/1/mark-job',data={'csrf':csrf,'status':'Completed'})
             with closing(sqlite3.connect(dbpath)) as db:
-                db.execute("UPDATE message_queue SET due_at=0 WHERE kind='review'");db.commit()
+                db.execute("UPDATE message_queue SET due_at=0 WHERE kind='review'")
+                db.execute("UPDATE customers SET status='Booked' WHERE id=1");db.commit()
+            app.extensions['pedro_process_messages']();self.assertEqual(len(sent),2)
+            client.post('/pedro/customers/1/mark-job',data={'csrf':csrf,'status':'Completed'})
             app.extensions['pedro_process_messages']();self.assertEqual(len(sent),3)
             self.assertIn('https://example.test/review',sent[2][2])
+            self.assertIn('Leave a Google review',sent[2][6])
             self.assertTrue(all(m[4] for m in sent))
             # Manually recorded jobs appear in UK-local arrival order, without sending email.
             now=datetime.now(ZoneInfo('Europe/London'))
+            client.post('/pedro/customers/1/mark-job',data={'csrf':csrf,'status':'Booked'})
             client.post('/pedro/customers',data={'csrf':csrf,'name':'Earlier customer'})
             client.post('/pedro/customers/1/appointment',data={'csrf':csrf,'date':now.strftime('%Y-%m-%d'),'time':'14:00'})
             client.post('/pedro/customers/2/appointment',data={'csrf':csrf,'date':now.strftime('%Y-%m-%d'),'time':'09:00'})

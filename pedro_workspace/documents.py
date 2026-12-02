@@ -71,8 +71,8 @@ def register_documents(app, connection, login_required, send_message, email_html
             customers=[dict(r) for r in db.execute('SELECT id,name,email FROM customers ORDER BY name COLLATE NOCASE')]
             current=db.execute('SELECT * FROM documents WHERE id=? AND kind=? AND deleted_at IS NULL',(document_id,kind)).fetchone() if document_id else None
             if document_id and not current: abort(404)
-            if current and current['status'] != 'Draft' and request.method=='POST':
-                flash('This document was already sent or is being processed. Create a new draft for changes.'); return redirect(url_for('document_preview',kind=kind,document_id=document_id))
+            if current and (current['status'] != 'Draft' or current['income_accepted_date']) and request.method=='POST':
+                flash('This document has been sent, accepted or is being processed. Create a new draft for changes.'); return redirect(url_for('document_preview',kind=kind,document_id=document_id))
             if request.method=='POST':
                 try:
                     customer_id=int(request.form.get('customer_id',''))
@@ -94,7 +94,7 @@ def register_documents(app, connection, login_required, send_message, email_html
                     reference=request.form.get('reference','').strip()[:255]; address=request.form.get('address','').strip()[:1000]; notes=request.form.get('notes','').strip()[:3000]
                     values=(customer_id,document_date,due_date,reference,address,notes,json.dumps(lines,ensure_ascii=False),total)
                     if current:
-                        updated=db.execute("UPDATE documents SET customer_id=?,document_date=?,due_date=?,reference=?,address=?,notes=?,lines_json=?,total_pence=? WHERE id=? AND kind=? AND status='Draft' AND deleted_at IS NULL",values+(document_id,kind))
+                        updated=db.execute("UPDATE documents SET customer_id=?,document_date=?,due_date=?,reference=?,address=?,notes=?,lines_json=?,total_pence=? WHERE id=? AND kind=? AND status='Draft' AND deleted_at IS NULL AND income_accepted_date=''",values+(document_id,kind))
                         if not updated.rowcount: abort(409)
                     else:
                         document_id=db.execute('INSERT INTO documents(customer_id,document_date,due_date,reference,address,notes,lines_json,total_pence,kind,created_at) VALUES(?,?,?,?,?,?,?,?,?,?)',values+(kind,int(time.time()))).lastrowid
@@ -119,9 +119,10 @@ def register_documents(app, connection, login_required, send_message, email_html
         label=kind_label(kind)
         with connection() as db:
             row=db.execute('SELECT d.*,c.name,c.email,c.phone FROM documents d JOIN customers c ON c.id=d.customer_id WHERE d.id=? AND d.kind=? AND d.deleted_at IS NULL',(document_id,kind)).fetchone()
+            payments=[dict(r) for r in db.execute('SELECT * FROM income_entries WHERE invoice_id=? AND deleted_at IS NULL ORDER BY received_date DESC,id DESC',(document_id,))] if kind=='invoice' else []
         if not row: abort(404)
         item=dict(row); item['lines']=json.loads(item['lines_json'])
-        return render_template('document_preview.html',kind=kind,label=label,document=item)
+        return render_template('document_preview.html',kind=kind,label=label,document=item,payments=payments,paid_pence=sum(p['amount_pence'] for p in payments))
 
     def find_document(db,kind,document_id):
         row=db.execute('SELECT d.*,c.name,c.email,c.phone FROM documents d JOIN customers c ON c.id=d.customer_id WHERE d.id=? AND d.kind=? AND d.deleted_at IS NULL',(document_id,kind)).fetchone()

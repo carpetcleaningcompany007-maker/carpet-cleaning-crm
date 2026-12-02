@@ -3,7 +3,7 @@
 {% block content %}
 {% with messages=get_flashed_messages() %}{% for message in messages %}<p class="note">{{message}}</p>{% endfor %}{% endwith %}
 <div class="document-actions no-print">
-  {% if document.status == 'Draft' %}<a class="button" href="{{url_for('document_edit',kind=kind,document_id=document.id)}}">Edit draft</a>{% endif %}
+  {% if document.status == 'Draft' and not document.income_accepted_date %}<a class="button" href="{{url_for('document_edit',kind=kind,document_id=document.id)}}">Edit draft</a>{% endif %}
   <a class="button" href="{{url_for('document_pdf',kind=kind,document_id=document.id)}}" target="_blank" rel="noopener">{{'Original sent PDF' if document.pdf_snapshot else 'Preview PDF'}}</a>
   {% if document.pdf_snapshot %}<a class="button" href="{{url_for('document_layout_preview',kind=kind,document_id=document.id)}}" target="_blank" rel="noopener">Preview new layout</a>{% endif %}
   <a class="button" href="{{url_for('document_email',kind=kind,document_id=document.id)}}">Preview email</a>
@@ -12,6 +12,18 @@
   <a href="{{url_for('documents',kind=kind)}}">All {{kind}}s</a>
 </div>
 {% if document.pdf_snapshot %}<p class="note no-print">The original sent PDF is unchanged. Preview new layout shows how the document would look today, using current business details.</p>{% elif document.status != 'Draft' %}<p class="note no-print">This document was sent or is being processed.</p>{% endif %}
+{% if kind=='invoice' and document.reference != 'SAMPLE ONLY — NO PAYMENT DUE' %}
+<section class="panel no-print invoice-income-panel">
+  <h2>Income and payments</h2>
+  <p>{% if document.income_accepted_date %}Accepted on {{document.income_accepted_date|document_date}}.{% else %}Not marked as accepted.{% endif %} <strong>Received: £{{'%.2f'|format(paid_pence/100)}}</strong> · Remaining: £{{'%.2f'|format((document.total_pence-paid_pence)/100)}}</p>
+  <div class="document-actions">
+    {% if document.status != 'Sending' %}{% if not document.income_accepted_date %}<form method="post" action="{{url_for('income_accept_invoice',document_id=document.id)}}"><input type="hidden" name="csrf" value="{{csrf_token}}"><button>Mark accepted</button></form>{% elif not payments %}<form method="post" action="{{url_for('income_unaccept_invoice',document_id=document.id)}}"><input type="hidden" name="csrf" value="{{csrf_token}}"><button class="document-delete">Undo acceptance</button></form>{% endif %}{% if document.total_pence > paid_pence %}<a class="button" href="{{url_for('income_record',document_id=document.id)}}">Record payment</a>{% endif %}{% endif %}
+    <a href="{{url_for('performance_money')}}">View income &amp; expenses</a>
+  </div>
+  {% if payments %}<div class="income-list">{% for payment in payments %}<article class="income-row"><div><strong>£{{'%.2f'|format(payment.amount_pence/100)}}</strong><span>{{payment.received_date|document_date}} · {{payment.method}}</span><a href="{{url_for('income_receipt',payment_id=payment.id)}}">View payment receipt</a></div></article>{% endfor %}</div>{% endif %}
+  <p class="perf-footnote">An accepted invoice is not necessarily paid. Record a payment only when money is received.</p>
+</section>
+{% endif %}
 <section class="panel document-paper">
   <div class="document-brand-row"><img class="document-logo" src="{{url_for('static',filename='appolo-skyline-logo.png')}}" alt="{{business.business_name}}"><h2>{{label}}</h2></div>
   <div class="document-parties"><div><strong>{{'Bill to' if kind == 'invoice' else 'Prepared for'}}</strong><br>{{document.name}}{% if document.address %}<br>{{document.address}}{% endif %}</div><div class="document-business">{{business.business_name}}{% if business.address %}<br>{{business.address}}{% endif %}{% if business.phone %}<br>{{business.phone}}{% endif %}{% if business.business_email %}<br>{{business.business_email}}{% endif %}{% if business.website %}<br>{{business.website}}{% endif %}</div></div>
@@ -20,5 +32,5 @@
   <div class="document-bottom"><div>{% if kind == 'invoice' and document.status == 'Draft' and business.bank_account_name and business.bank_sort_code and business.bank_account_number and document.reference != 'SAMPLE ONLY — NO PAYMENT DUE' %}<div class="invoice-payment"><strong>How to pay</strong><p>Bank transfer: {{business.bank_account_name}}<br>Sort code: {{business.bank_sort_code}} | Account number: {{business.bank_account_number}}<br>Please use your invoice number as the payment reference.</p></div>{% elif kind == 'invoice' and document.status != 'Draft' %}<p>For payment details, see the saved invoice PDF.</p>{% endif %}</div><div class="document-totals"><div><span>Subtotal</span><span>{{'%.2f'|format(document.total_pence/100)}}</span></div><div><strong>Total</strong><strong>{{'%.2f'|format(document.total_pence/100)}}</strong></div></div></div>
   {% if document.notes %}<div class="document-notes"><strong>Notes</strong><p>{{document.notes}}</p></div>{% endif %}<p class="document-vat">No VAT has been added.</p>
 </section>
-<script src="{{url_for('static',filename='document.js',v='documents-2')}}" defer></script>
+<script src="{{url_for('static',filename='document.js',v='documents-3')}}" defer></script>
 {% endblock %}

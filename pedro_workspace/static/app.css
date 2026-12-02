@@ -210,3 +210,9 @@
  .document-items th:first-child{width:43%}.document-items th:not(:first-child){width:19%}
  .document-bottom{grid-template-columns:1fr}.document-bottom .invoice-payment{margin-top:0}
 }
+
+.income-form-panel{max-width:720px}.income-form-panel .document-form{margin-top:20px}.income-form-panel input,.income-form-panel select{width:100%}.income-form-panel button{justify-self:start}
+.income-row{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:start;gap:15px;padding:14px 0;border-top:1px solid var(--border)}
+.income-row div{min-width:0;overflow-wrap:anywhere}.income-row div strong,.income-row div span{display:block}.income-row div span{color:#64748b;font-size:13px;margin:4px 0}.income-row form{margin:0}
+.payment-receipt-details{border-top:1px solid #ccd3db;margin:24px 0}.payment-receipt-details>div{display:grid;grid-template-columns:1fr 1fr;gap:12px;border-bottom:1px solid #d8dee5;padding:10px 0}
+@media(max-width:650px){.income-form-panel button{width:100%}.income-row{grid-template-columns:minmax(0,1fr) auto}.income-row form{grid-column:1/-1}.income-row button{min-height:44px}.perf-intro .button{display:inline-flex;margin-top:14px}}
