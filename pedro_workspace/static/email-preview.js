@@ -11,3 +11,5 @@ document.querySelectorAll('.email-message-frame').forEach((frame) => {
   });
   window.addEventListener('resize', resize);
 });
+
+// Customer email link update 2026-12-02

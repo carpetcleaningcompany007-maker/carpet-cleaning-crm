@@ -353,14 +353,18 @@ def create_app(test_config=None):
     def terms_privacy():
         return render_template('terms_privacy.html')
 
-    def review_link():
+    def resolve_review_link(saved):
         from urllib.parse import urlparse
-        with connection() as db:
-            saved=db.execute('SELECT review_url FROM business_settings WHERE id=1').fetchone()['review_url'].strip()
+        saved=(saved or '').strip()
         if saved:
             parsed=urlparse(saved)
             if parsed.scheme in ('https','http') and parsed.netloc: return saved
         return 'https://search.google.com/local/writereview?placeid=ChIJgWvD9cPBdkgRebRavtxPFVs'
+
+    def review_link():
+        with connection() as db:
+            saved=db.execute('SELECT review_url FROM business_settings WHERE id=1').fetchone()['review_url']
+        return resolve_review_link(saved)
 
     @app.get('/review-card')
     @login_required
@@ -618,18 +622,17 @@ def create_app(test_config=None):
         data['service']='Cleaning as agreed'
         website_url=business.get('website','')
         if not website_url.startswith(('https://','http://')): website_url='https://www.appolocleaningservices.co.uk/'
-        review_link=business.get('review_url','')
-        if not review_link.startswith(('https://','http://')): review_link=''
+        review_link=resolve_review_link(business.get('review_url',''))
         return app.jinja_env.get_template('booking_customer_email.html').render(customer=data,business=business,website_url=website_url,review_link=review_link)
 
     def review_body(item,business):
         name=item['name'].strip().split()[0] if item['name'].strip() else 'there'
-        return (f"Hi {name},\n\nThank you for choosing {business['business_name']}. I really appreciate your business.\n\nIf you have a moment, I would really appreciate a Google review.\n\n{business['review_url']}\n\nThank you,\n{business['owner_name']}\n{business['business_name']}")
+        return (f"Hi {name},\n\nThank you for choosing {business['business_name']}. I really appreciate your business and hope you are pleased with the results.\n\nIf you have a couple of minutes, I would be grateful if you could leave a Google review. Your feedback helps other customers find us and makes a real difference to our local business.\n\n{resolve_review_link(business['review_url'])}\n\nThank you,\n{business['owner_name']}\n{business['business_name']}")
 
     def review_html(item,business):
-        link=business['review_url'] if business['review_url'].startswith(('https://','http://')) else '#'
-        body=review_body(item,business).replace('\n\n'+business['review_url']+'\n\n','\n\n',1) if business['review_url'] else review_body(item,business)
-        return app.jinja_env.get_template('review_customer_email.html').render(business=business['business_name'],logo='https://carpet-cleaning-crm.onrender.com/pedro/static/appolo-skyline-logo.png',body=body,review_link=link)
+        link=resolve_review_link(business['review_url'])
+        name=item['name'].strip().split()[0] if item['name'].strip() else 'there'
+        return app.jinja_env.get_template('review_customer_email.html').render(business=business,first_name=name,review_link=link)
 
     @app.get('/customer-emails')
     @login_required

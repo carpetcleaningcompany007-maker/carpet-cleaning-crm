@@ -1,4 +1,4 @@
-{% macro button(label,url,bg,fg) %}<tr><td style="padding:0 0 10px"><a href="{{url}}" style="display:block;width:100%;box-sizing:border-box;background:{{bg}};color:{{fg}};text-decoration:none;text-align:center;font-weight:800;font-size:16px;line-height:1.25;padding:15px 18px;border-radius:12px">{{label}}</a></td></tr>{% endmacro %}<!doctype html>
+{% macro button(label,url,bg,fg) %}<tr><td style="padding:0 0 10px"><a href="{{url}}" target="_blank" rel="noopener noreferrer" style="display:block;width:100%;box-sizing:border-box;background:{{bg}};color:{{fg}};text-decoration:none;text-align:center;font-weight:800;font-size:16px;line-height:1.25;padding:15px 18px;border-radius:12px">{{label}}</a></td></tr>{% endmacro %}<!doctype html>
 <html>
 <head><meta charset="utf-8"></head>
 <body style="margin:0;background:#edf5f2;font-family:Arial,Helvetica,sans-serif;color:#0b1f33">
@@ -98,14 +98,14 @@
           <tr>
             <td style="padding:0 30px 18px">
               <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#eef5ff;border:1px solid #cbdff8;border-radius:18px">
-                <tr><td style="padding:18px"><strong style="font-size:17px;color:#071524">See our work</strong><p style="margin:6px 0 13px;font-size:15px;line-height:1.55;color:#42566c">Visit our website to see our recent cleans and customer reviews.</p><table role="presentation" width="100%" cellspacing="0" cellpadding="0">{{ button('Visit our website',website_url,'#1457a8','#ffffff') }}{% if review_link %}{{ button('Read our Google reviews',review_link,'#0d6b58','#ffffff') }}{% endif %}</table>{% if review_link %}<p style="margin:2px 0 0;font-size:13px;line-height:1.5;color:#385066">Google reviews: <a href="{{review_link}}" style="color:#1457a8;text-decoration:underline;word-break:break-all">{{review_link}}</a></p>{% endif %}</td></tr>
+                <tr><td style="padding:18px"><strong style="font-size:17px;color:#071524">See our work</strong><p style="margin:6px 0 13px;font-size:15px;line-height:1.55;color:#42566c">Visit our website to see our recent cleans and customer reviews.</p><table role="presentation" width="100%" cellspacing="0" cellpadding="0">{{ button('Visit our website',website_url,'#1457a8','#ffffff') }}</table></td></tr>
               </table>
             </td>
           </tr>
           <tr>
             <td style="padding:0 30px 18px">
               <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#f3faf6;border:1px solid #cfe5d9;border-radius:18px">
-                <tr><td style="padding:18px"><strong style="font-size:17px;color:#071524">After the clean</strong><p style="margin:6px 0 13px;font-size:15px;line-height:1.55;color:#42566c">If you're happy with the service, a quick Google review really helps a local business.</p><table role="presentation" width="100%" cellspacing="0" cellpadding="0">{% if review_link %}{{ button('Leave a Google review',review_link,'#0d6b58','#ffffff') }}{% endif %}</table>{% if review_link %}<p style="margin:2px 0 0;font-size:13px;line-height:1.5;color:#385066">Google review link: <a href="{{review_link}}" style="color:#1457a8;text-decoration:underline;word-break:break-all">{{review_link}}</a></p>{% endif %}</td></tr>
+                <tr><td style="padding:18px"><strong style="font-size:17px;color:#071524">After the clean</strong><p style="margin:6px 0 13px;font-size:15px;line-height:1.55;color:#42566c">If you're happy with the service, a quick Google review really helps a local business.</p><table role="presentation" width="100%" cellspacing="0" cellpadding="0">{% if review_link %}{{ button('Leave a Google review',review_link,'#0d6b58','#ffffff') }}{% endif %}</table>{% if review_link %}<p style="margin:2px 0 0;font-size:13px;line-height:1.5;color:#385066">Google review link: <a href="{{review_link}}" target="_blank" rel="noopener noreferrer" style="color:#1457a8;text-decoration:underline;word-break:break-all">{{review_link}}</a></p>{% endif %}</td></tr>
               </table>
             </td>
           </tr>
@@ -115,9 +115,8 @@
                 <tr>
                   <td style="padding-top:20px;font-size:15px;line-height:1.65;color:#385066">
                     <strong style="color:#071524">{{business.owner_name}}</strong><br>
-                    {{business.business_name}}<br>
                     {% if business.phone %}<a href="tel:{{business.phone}}" style="color:#165dcc;text-decoration:none">{{business.phone}}</a><br>{% endif %}
-                    <a href="{{website_url}}" style="color:#165dcc;text-decoration:none">{{website_url}}</a>
+                    <a href="{{website_url}}" target="_blank" rel="noopener noreferrer" style="color:#165dcc;text-decoration:none">{{website_url}}</a>
                   </td>
                 </tr>
               </table>

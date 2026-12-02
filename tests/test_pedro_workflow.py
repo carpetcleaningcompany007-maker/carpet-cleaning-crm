@@ -31,9 +31,19 @@ class WorkflowTest(unittest.TestCase):
                     for content in ('booking-cleaning.webp','Your technician','Job details','Before I arrive','Satisfaction guaranteed','To be confirmed'):
                         self.assertIn(content,rendered)
                     self.assertIn('appolo-skyline-logo.png',rendered)
+                    self.assertIn('href="https://www.appolocleaningservices.co.uk/" target="_blank"',rendered)
+                    self.assertIn('Leave a Google review',rendered)
+                    self.assertIn('placeid=ChIJgWvD9cPBdkgRebRavtxPFVs',rendered)
                 else:
                     self.assertIn('I really appreciate your business',rendered)
+                    self.assertIn('placeid=ChIJgWvD9cPBdkgRebRavtxPFVs',rendered)
+                self.assertIn('sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox"',page.data.decode())
             self.assertEqual(client.get('/pedro/customer-emails/other/preview').status_code,404)
+            with closing(sqlite3.connect(str(Path(folder)/'p.db'))) as db:
+                db.execute("UPDATE business_settings SET review_url='https://example.test/review'");db.commit()
+            for kind in ('confirmation','review'):
+                page=client.get('/pedro/customer-emails/'+kind+'/preview')
+                self.assertIn(b'https://example.test/review',page.data)
             self.assertEqual(sent,[])
 
     def test_completed_without_appointment_schedules_one_review(self):

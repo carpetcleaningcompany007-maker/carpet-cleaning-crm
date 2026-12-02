@@ -1,16 +1,22 @@
 <!doctype html>
-<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Thank you</title></head>
-<body style="margin:0;background:#edf5f2;font-family:Arial,Helvetica,sans-serif;color:#0b1f33">
-<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#edf5f2"><tr><td align="center" style="padding:24px 12px">
-<table role="presentation" width="640" cellspacing="0" cellpadding="0" style="width:100%;max-width:640px;background:#fff;border:1px solid #d7e5df;border-radius:24px">
-<tr><td style="height:8px;background:#0d5c4e;font-size:0">&nbsp;</td></tr>
-<tr><td align="center" style="background:#fff8ec;padding:26px 24px;border-bottom:1px solid #eadfcb">
-{% if logo %}<img src="{{ logo }}" alt="{{ business }}" width="104" style="display:block;width:104px;max-width:100%;height:auto;border:0;margin:0 auto 14px">{% endif %}
-<div style="font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:#967024;font-weight:bold">{{ business }}</div>
-<h1 style="margin:12px 0 0;font-size:30px;line-height:1.2;color:#071524">Thank you for choosing us</h1></td></tr>
-<tr><td style="padding:28px 26px 12px;font-size:17px;line-height:1.7;color:#26384d">
-{% set parts=body.rsplit('\n\nThank you,',1) %}{% for paragraph in parts[0].split('\n\n') %}<p style="margin:0 0 18px;white-space:pre-line">{{ paragraph }}</p>{% endfor %}
-</td></tr>
-<tr><td align="center" style="padding:2px 24px 32px"><a href="{{ review_link }}" style="display:inline-block;background-color:#071524;color:#fff;text-decoration:none;border-radius:12px;border:1px solid #d8af55;padding:17px 25px;font-size:17px;font-weight:bold">Leave a Google review</a></td></tr>
-{% if parts|length>1 %}<tr><td style="padding:0 26px 40px;font-size:17px;line-height:1.7;white-space:pre-line">Thank you,{{ parts[1] }}</td></tr>{% endif %}
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Thank you for choosing us</title></head>
+<body style="margin:0;padding:0;background:#f1f4f7;font-family:Arial,Helvetica,sans-serif;color:#182a40">
+<div style="display:none;max-height:0;overflow:hidden;opacity:0">A personal thank you from {{business.business_name}}.</div>
+<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#f1f4f7"><tr><td align="center" style="padding:28px 12px">
+<table role="presentation" width="600" cellspacing="0" cellpadding="0" style="width:100%;max-width:600px;background:#fff;border:1px solid #dce3eb;border-radius:16px;overflow:hidden">
+  <tr><td style="height:5px;background:#d8ae52;font-size:0;line-height:0">&nbsp;</td></tr>
+  <tr><td style="background:#172c4a;padding:22px 30px"><table role="presentation" width="100%" cellspacing="0" cellpadding="0"><tr>
+    <td width="76" valign="middle"><img src="https://carpet-cleaning-crm.onrender.com/pedro/static/appolo-skyline-logo.png" alt="{{business.business_name}}" width="72" style="display:block;width:72px;height:auto;border:0"></td>
+    <td valign="middle" style="padding-left:16px;color:#fff"><div style="font-size:11px;font-weight:bold;letter-spacing:1.4px;text-transform:uppercase;color:#e7c77d">A personal thank you</div><div style="font-size:16px;line-height:1.4;padding-top:5px">From {{business.owner_name}} at {{business.business_name}}</div></td>
+  </tr></table></td></tr>
+  <tr><td style="padding:34px 34px 12px"><div style="font-size:13px;letter-spacing:2px;color:#b78525;font-weight:bold">YOUR FEEDBACK MATTERS</div><h1 style="margin:12px 0 20px;font-size:29px;line-height:1.2;letter-spacing:-0.4px;color:#172c4a">Thank you, {{first_name}}.</h1>
+    <p style="margin:0 0 16px;font-size:16px;line-height:1.7;color:#34465a">Thank you for choosing {{business.business_name}}. I really appreciate your business and hope you are pleased with the results.</p>
+    <p style="margin:0;font-size:16px;line-height:1.7;color:#34465a">If you have a couple of minutes, I would be grateful if you could leave a Google review. Your feedback helps other customers find us and makes a real difference to our local business.</p>
+  </td></tr>
+  <tr><td style="padding:14px 34px 26px"><table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#f7faf9;border:1px solid #dfeae5;border-radius:12px"><tr><td align="center" style="padding:23px 18px">
+    <div aria-hidden="true" style="color:#c79531;font-size:24px;letter-spacing:4px;line-height:1">★★★★★</div><p style="margin:12px 0 16px;font-size:15px;line-height:1.5;color:#43556a">Share your experience on Google</p>
+    <a href="{{review_link}}" target="_blank" rel="noopener noreferrer" style="display:inline-block;box-sizing:border-box;background:#177b6e;color:#fff;text-decoration:none;text-align:center;font-size:16px;font-weight:bold;padding:15px 25px;border-radius:8px">Leave a Google review</a>
+  </td></tr></table></td></tr>
+  <tr><td style="padding:0 34px 30px;font-size:15px;line-height:1.65;color:#34465a">Thank you,<br><strong style="color:#172c4a">{{business.owner_name}}</strong><br>{{business.business_name}}{% if business.phone %}<br>{{business.phone}}{% endif %}</td></tr>
+  <tr><td style="background:#f7f9fb;border-top:1px solid #e5eaf0;padding:17px 34px;font-size:12px;line-height:1.5;color:#69798b">If the button doesn’t work, copy this link into your browser:<br><a href="{{review_link}}" target="_blank" rel="noopener noreferrer" style="color:#16766b;word-break:break-all">{{review_link}}</a></td></tr>
 </table></td></tr></table></body></html>

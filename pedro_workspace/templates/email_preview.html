@@ -12,6 +12,6 @@
   {% endif %}
   <p><a href="{% if example_hub %}{{url_for('customer_emails')}}{% else %}{{url_for('customer_detail',customer_id=customer.id if kind=='form' else customer.customer_id)}}{% endif %}">← Back to {% if example_hub %}customer emails{% else %}customer{% endif %}</a></p>
 </section>
-<section class="panel email-render-panel"><iframe class="email-message-frame" title="Complete email preview" sandbox="allow-same-origin" srcdoc="{{email}}"></iframe></section>
+<section class="panel email-render-panel"><iframe class="email-message-frame" title="Complete email preview" sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox" srcdoc="{{email}}"></iframe></section>
 <script src="{{url_for('static',filename='email-preview.js',v=1)}}" defer></script>
 {% endblock %}

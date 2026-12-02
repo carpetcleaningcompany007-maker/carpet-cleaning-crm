@@ -9,7 +9,7 @@
 <section class="panel">
   <h2>Google review request</h2>
   <p>See the thank-you email and Google review link. When a job is marked completed, the request is scheduled for 5:30 pm on the job day or as soon as possible afterwards.</p>
-  {% if not business.review_url %}<p class="note">Add your Google review link in <a href="{{url_for('business_settings')}}#review-details">business settings</a> before sending review requests.</p>{% endif %}
+  {% if not business.review_url %}<p class="note">The preview uses the Google review card link. Add your Google review link in <a href="{{url_for('business_settings')}}#review-details">business settings</a> before sending review requests.</p>{% endif %}
   <a class="button" href="{{url_for('example_customer_email',kind='review')}}">Preview Google review email</a>
 </section>
 <section class="panel"><p>These examples use a sample customer. To preview an email for a particular customer, open their record in the customer library.</p><a href="{{url_for('customers')}}">Open customer library →</a></section>
