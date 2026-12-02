@@ -20,7 +20,7 @@ ROOT = Path(__file__).resolve().parent
 NAVIGATION = (
     ('dashboard', 'Dashboard'), ('customers', 'Customer library'), ('jobs', 'Jobs'),
     ('performance', 'Performance'), ('prospect_search', 'Business growth'),
-    ('review_card', 'Google review QR'), ('documents', 'Quotes & invoices'), ('performance_money', 'Income & expenses'),
+    ('review_card', 'Google review QR'), ('customer_emails', 'Customer emails'), ('documents', 'Quotes & invoices'), ('performance_money', 'Income & expenses'),
     ('receipts', 'Add a receipt'), ('business_settings', 'Business settings'),
 )
 
@@ -157,7 +157,7 @@ def create_app(test_config=None):
     @app.after_request
     def headers(response):
         response.headers.update({'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','X-Frame-Options':'DENY','Referrer-Policy':'same-origin','Content-Security-Policy':"default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'"})
-        if request.endpoint in ('document_email','preview_review','preview_confirmation','preview_form_email'):
+        if request.endpoint in ('document_email','preview_review','preview_confirmation','preview_form_email','example_customer_email'):
             # The email preview is sandboxed in srcdoc and must render the inline
             # styles that email clients use; scripts remain restricted to self.
             response.headers['Content-Security-Policy'] = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'"
@@ -194,7 +194,8 @@ def create_app(test_config=None):
             abort(400)
         valid = [key for key, _ in NAVIGATION]
         if not isinstance(order, list) or any(not isinstance(key, str) for key in order) or len(set(order)) != len(order): abort(400)
-        if set(order) == set(valid)-{'performance_money'}: order.append('performance_money')
+        for new_entry in ('performance_money','customer_emails'):
+            if new_entry not in order: order.append(new_entry)
         if set(order) != set(valid): abort(400)
         with connection() as db:
             db.execute('UPDATE workspace_preferences SET navigation_order=? WHERE id=1', (json.dumps(order),))
@@ -624,6 +625,22 @@ def create_app(test_config=None):
         data['first_name']=data['name'].strip().split()[0] if data['name'].strip() else 'there'
         link=business['review_url'] if business['review_url'].startswith(('https://','http://')) else '#'
         return app.jinja_env.get_template('review_customer_email.html').render(customer=data,business=business,review_link=link)
+
+    @app.get('/customer-emails')
+    @login_required
+    def customer_emails():
+        return render_template('customer_emails.html')
+
+    @app.get('/customer-emails/<kind>/preview')
+    @login_required
+    def example_customer_email(kind):
+        if kind not in ('confirmation','review'): abort(404)
+        with connection() as db:
+            business=dict(db.execute('SELECT * FROM business_settings WHERE id=1').fetchone())
+        example={'name':'Alex Taylor','appointment_date':'2027-01-15','appointment_time':'10:00','address':'1 Example Road','postcode':'OX1 1AA'}
+        rendered=confirmation_html(example,business) if kind=='confirmation' else review_html(example,business)
+        subject='Your cleaning appointment is confirmed' if kind=='confirmation' else 'Thank you for choosing '+business['business_name']
+        return render_template('email_preview.html',subject=subject,recipient='Example customer',email=rendered,kind=kind,example=True,example_hub=True)
 
     @app.get('/customers/<int:customer_id>/preview-review')
     @login_required

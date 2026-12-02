@@ -10,6 +10,24 @@ from werkzeug.wrappers import Response
 from pedro_workspace.app import create_app
 
 class WorkflowTest(unittest.TestCase):
+    def test_customer_email_hub_and_sample_previews(self):
+        with tempfile.TemporaryDirectory() as folder:
+            sent=[]
+            app=create_app({'TESTING':True,'SECRET_KEY':'key','ADMIN_PASSWORD_HASH':generate_password_hash('password'),'DATABASE':str(Path(folder)/'p.db'),'SESSION_COOKIE_SECURE':False,'MAIL_SENDER':lambda *args:sent.append(args)})
+            client=Client(DispatcherMiddleware(Response('parent'),{'/pedro':app}),Response)
+            self.assertEqual(client.get('/pedro/customer-emails').status_code,302)
+            csrf=re.search(rb'name="csrf" value="([^"]+)',client.get('/pedro/login').data).group(1).decode()
+            client.post('/pedro/login',data={'username':'pedro','password':'password','csrf':csrf})
+            hub=client.get('/pedro/customer-emails')
+            self.assertIn(b'Preview booking confirmation',hub.data);self.assertIn(b'Preview Google review email',hub.data)
+            self.assertIn(b'Preview Google review email',client.get('/pedro/').data)
+            for kind, expected in [('confirmation',b'BOOKING CONFIRMED'),('review',b'Leave a Google review')]:
+                page=client.get('/pedro/customer-emails/'+kind+'/preview')
+                self.assertEqual(page.status_code,200);self.assertIn(b'Example only',page.data);self.assertIn(expected,page.data)
+                self.assertIn("style-src 'self' 'unsafe-inline'",page.headers['Content-Security-Policy'])
+            self.assertEqual(client.get('/pedro/customer-emails/other/preview').status_code,404)
+            self.assertEqual(sent,[])
+
     def test_completed_without_appointment_schedules_one_review(self):
         with tempfile.TemporaryDirectory() as folder:
             dbpath=str(Path(folder)/'p.db'); sent=[]
