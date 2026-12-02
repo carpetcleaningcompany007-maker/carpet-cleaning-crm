@@ -1,6 +1,131 @@
-<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Booking confirmed</title></head>
-<body style="margin:0;background:#edf5f2;font-family:Arial,Helvetica,sans-serif;color:#0b1f33"><table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#edf5f2"><tr><td align="center" style="padding:24px 12px"><table role="presentation" width="640" cellspacing="0" cellpadding="0" style="width:100%;max-width:640px;background:#fff;border:1px solid #d7e5df;border-radius:20px"><tr><td style="height:7px;background:#167c70;font-size:0">&nbsp;</td></tr>
-<tr><td align="center" style="background:#fff8ec;padding:22px 24px;border-bottom:1px solid #eadfcb"><img src="https://carpet-cleaning-crm.onrender.com/pedro/static/appolo-skyline-logo.png" alt="{{business.business_name}}" width="80" style="display:block;width:80px;max-width:100%;height:auto;border:0;margin:0 auto 12px"><div style="font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:#967024;font-weight:bold">BOOKING CONFIRMED</div><h1 style="margin:12px 0 0;font-size:28px;line-height:1.2;color:#071524">Your clean is booked in</h1></td></tr>
-<tr><td style="padding:24px 24px 10px;font-size:16px;line-height:1.65"><p>Hi {{customer.first_name}},</p><p>Thank you for choosing {{business.business_name}}. We look forward to seeing you.</p><table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#f1f7f6;border:1px solid #d7e5df"><tr><td style="padding:14px"><strong>Date</strong><br>{{customer.display_date}}</td><td style="padding:14px"><strong>Arrival</strong><br>{{customer.appointment_time}}</td></tr><tr><td colspan="2" style="padding:0 14px 14px"><strong>Address</strong><br>{{customer.display_address or 'Please contact us to confirm the address.'}}</td></tr></table></td></tr>
-<tr><td style="padding:8px 24px 16px;font-size:16px;line-height:1.7"><h2 style="font-size:20px">Before we arrive</h2><ol style="padding-left:22px"><li>Please save parking close to the entrance.</li><li>Clear small items, toys and breakables.</li><li>Move small furniture you would like cleaned underneath.</li><li>Please keep pets away from the working area.</li></ol><p>If anything changes, please get in touch.</p><p>Thank you,<br>{{business.owner_name}}<br>{{business.business_name}}{% if business.phone %}<br>{{business.phone}}{% endif %}{% if business.website %}<br>{{business.website}}{% endif %}</p></td></tr>
-</table></td></tr></table></body></html>
+{% macro button(label,url,bg,fg) %}<tr><td style="padding:0 0 10px"><a href="{{url}}" style="display:block;width:100%;box-sizing:border-box;background:{{bg}};color:{{fg}};text-decoration:none;text-align:center;font-weight:800;font-size:16px;line-height:1.25;padding:15px 18px;border-radius:12px">{{label}}</a></td></tr>{% endmacro %}<!doctype html>
+<html>
+<head><meta charset="utf-8"></head>
+<body style="margin:0;background:#edf5f2;font-family:Arial,Helvetica,sans-serif;color:#0b1f33">
+  <div style="display:none;max-height:0;overflow:hidden;opacity:0;color:transparent">Your carpet clean is booked in. Below is your appointment summary and preparation checklist.</div>
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#edf5f2;margin:0;padding:0">
+    <tr>
+      <td align="center" style="padding:28px 14px">
+        <table role="presentation" width="640" cellspacing="0" cellpadding="0" style="width:100%;max-width:640px;background:#ffffff;border-radius:24px;overflow:hidden;border:1px solid #d7e5df">
+          <tr>
+            <td style="height:9px;background:linear-gradient(90deg,#071524 0%,#0d5c4e 55%,#d8af55 100%);font-size:0;line-height:0">&nbsp;</td>
+          </tr>
+          <tr>
+            <td align="center" style="background:#fff8ec;padding:28px 30px 25px;color:#071524;border-bottom:1px solid #eadfcb">
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
+                <tr>
+                  <td align="center">
+                    <table role="presentation" cellspacing="0" cellpadding="0" style="background:#ffffff;border:1px solid #e3c36f;border-radius:999px;margin:0 auto 14px">
+                      <tr>
+                        <td style="padding:12px"><img src="https://carpet-cleaning-crm.onrender.com/pedro/static/appolo-skyline-logo.png" alt="{{business.business_name}}" width="104" style="display:block;width:104px;height:auto;border:0;margin:0 auto"></td>
+                      </tr>
+                    </table>
+                    <div style="font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:#967024;font-weight:800">{{business.business_name}}</div>
+                    <div style="display:inline-block;background:#d8af55;color:#071524;border-radius:999px;padding:6px 12px;font-size:11px;font-weight:900;text-transform:uppercase;letter-spacing:.04em;margin-top:12px">Booking confirmed</div>
+                    <h1 style="margin:12px 0 0;font-size:30px;line-height:1.16;color:#071524">{{customer.first_name}},<br>your carpet clean is booked in.</h1>
+                    <p style="margin:9px auto 0;max-width:510px;font-size:16px;line-height:1.55;color:#385066">Thanks for choosing <strong>{{business.business_name}}</strong>. Below is your appointment summary and preparation checklist.</p>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:24px 30px 14px">
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border:1px solid #d8e8df;border-radius:18px;overflow:hidden;background:#ffffff">
+                <tr>
+                  <td style="padding:15px 18px;width:33%;border-right:1px solid #d8e8df;background:#f7fbf8"><div style="font-size:11px;font-weight:900;text-transform:uppercase;color:#0d6b58;letter-spacing:.04em">Date</div><div style="font-size:17px;font-weight:900;color:#071524;margin-top:4px">{{customer.display_date}}</div></td>
+                  <td style="padding:15px 18px;width:33%;border-right:1px solid #d8e8df;background:#f7fbf8"><div style="font-size:11px;font-weight:900;text-transform:uppercase;color:#0d6b58;letter-spacing:.04em">Arrival</div><div style="font-size:17px;font-weight:900;color:#071524;margin-top:4px">{{customer.appointment_time}}</div></td>
+                  <td style="padding:15px 18px;width:33%;background:#fff8e8"><div style="font-size:11px;font-weight:900;text-transform:uppercase;color:#967024;letter-spacing:.04em">Total</div><div style="font-size:17px;font-weight:900;color:#0d6b58;margin-top:4px">{{customer.display_total}}</div></td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+          <tr><td style="padding:0 30px 22px"><img src="https://carpet-cleaning-crm.onrender.com/pedro/static/booking-cleaning.webp" alt="Professional carpet cleaning" width="580" style="display:block;width:100%;max-width:580px;height:auto;border:0;border-radius:16px"></td></tr>
+          <tr>
+            <td style="padding:0 30px 14px">
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
+                <tr>
+                  <td width="50%" valign="top" style="padding:0 6px 0 0">
+                    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#f7fbf8;border:1px solid #d8e8df;border-radius:18px">
+                      <tr><td style="padding:18px"><div style="font-size:11px;font-weight:900;text-transform:uppercase;color:#0d6b58;letter-spacing:.04em">Your technician</div><table role="presentation" cellspacing="0" cellpadding="0" style="margin-top:10px"><tr><td style="padding-right:12px"><img src="https://carpet-cleaning-crm.onrender.com/pedro/static/appolo-skyline-logo.png" alt="{{business.business_name}}" width="76" style="display:block;width:76px;height:auto;border-radius:14px;border:2px solid #d8af55"></td><td valign="middle"><strong style="font-size:16px;color:#071524">{{business.owner_name}}</strong><br><span style="font-size:13px;line-height:1.45;color:#54677a">Owner operator<br>{{business.business_name}}</span></td></tr></table><p style="margin:12px 0 0;font-size:14px;line-height:1.55;color:#54677a">I'll be carrying out your clean and will call ahead if traffic or access causes a delay.</p></td></tr>
+                    </table>
+                  </td>
+                  <td width="50%" valign="top" style="padding:0 0 0 6px">
+                    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#fff8e8;border:1px solid #e3c36f;border-radius:18px">
+                      <tr><td align="center" style="padding:18px"><span style="display:inline-block;width:56px;height:56px;border-radius:999px;background:#d8af55;color:#071524;font-size:16px;font-weight:900;line-height:56px;text-align:center">100%</span><strong style="display:block;font-size:16px;color:#071524;margin-top:9px">Satisfaction guaranteed</strong><p style="margin:8px 0 0;font-size:14px;line-height:1.55;color:#655536">Professional local service, clear communication and careful cleaning.</p></td></tr>
+                    </table>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:0 30px 14px">
+              <h2 style="margin:0 0 10px;font-size:20px;color:#071524">Job details</h2>
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border:1px solid #d8e8df;border-radius:18px;overflow:hidden">
+                <tr>
+                  <td style="width:50%;padding:14px 18px;border-right:1px solid #d8e8df;border-bottom:1px solid #d8e8df;background:#f7fbf8"><div style="font-size:11px;font-weight:900;text-transform:uppercase;color:#0d6b58;letter-spacing:.04em">Service</div><div style="font-size:15px;font-weight:900;color:#071524;margin-top:4px">{{customer.service}}</div></td>
+                  <td style="width:50%;padding:14px 18px;border-bottom:1px solid #d8e8df;background:#f7fbf8"><div style="font-size:11px;font-weight:900;text-transform:uppercase;color:#0d6b58;letter-spacing:.04em">Address</div><div style="font-size:15px;font-weight:900;color:#071524;margin-top:4px">{{customer.display_address or "Please contact us to confirm the address."}}</div></td>
+                </tr>
+                <tr><td colspan="2" style="padding:14px 18px"><div style="font-size:11px;font-weight:900;text-transform:uppercase;color:#0d6b58;letter-spacing:.04em">Notes</div><div style="font-size:14px;line-height:1.6;color:#465b70;margin-top:4px">Your booking is confirmed. Please let us know if anything changes before we arrive.</div></td></tr>
+              </table>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:0 30px 14px">
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#ffffff;border:1px solid #d8e8df;border-radius:18px">
+                <tr>
+                  <td style="padding:18px">
+              <h2 style="margin:0 0 10px;font-size:20px;color:#071524">Before I arrive</h2>
+              <ol style="margin:0;padding-left:20px;font-size:15px;line-height:1.8;color:#26384d">
+                <li><strong>Parking:</strong> please save space as close to the front door as possible.</li>
+                <li><strong>Clear the area:</strong> remove small items, toys, shoes and breakables.</li>
+                <li><strong>Small furniture:</strong> move anything you would like cleaned underneath.</li>
+                <li><strong>Pets:</strong> please keep pets away from the working areas.</li>
+              </ol>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:0 30px 14px">
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#fff8e8;border:1px solid #e3c36f;border-radius:18px">
+                <tr><td style="padding:18px"><strong style="font-size:17px;color:#071524">Payment</strong><p style="margin:6px 0 0;font-size:15px;line-height:1.55;color:#5a4b2a">Payment details will be confirmed with you.</p></td></tr>
+              </table>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:0 30px 18px">
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#eef5ff;border:1px solid #cbdff8;border-radius:18px">
+                <tr><td style="padding:18px"><strong style="font-size:17px;color:#071524">See our work</strong><p style="margin:6px 0 13px;font-size:15px;line-height:1.55;color:#42566c">Visit our website to see our recent cleans and customer reviews.</p><table role="presentation" width="100%" cellspacing="0" cellpadding="0">{{ button('Visit our website',website_url,'#1457a8','#ffffff') }}{% if review_link %}{{ button('Read our Google reviews',review_link,'#0d6b58','#ffffff') }}{% endif %}</table>{% if review_link %}<p style="margin:2px 0 0;font-size:13px;line-height:1.5;color:#385066">Google reviews: <a href="{{review_link}}" style="color:#1457a8;text-decoration:underline;word-break:break-all">{{review_link}}</a></p>{% endif %}</td></tr>
+              </table>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:0 30px 18px">
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#f3faf6;border:1px solid #cfe5d9;border-radius:18px">
+                <tr><td style="padding:18px"><strong style="font-size:17px;color:#071524">After the clean</strong><p style="margin:6px 0 13px;font-size:15px;line-height:1.55;color:#42566c">If you're happy with the service, a quick Google review really helps a local business.</p><table role="presentation" width="100%" cellspacing="0" cellpadding="0">{% if review_link %}{{ button('Leave a Google review',review_link,'#0d6b58','#ffffff') }}{% endif %}</table>{% if review_link %}<p style="margin:2px 0 0;font-size:13px;line-height:1.5;color:#385066">Google review link: <a href="{{review_link}}" style="color:#1457a8;text-decoration:underline;word-break:break-all">{{review_link}}</a></p>{% endif %}</td></tr>
+              </table>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:0 30px 26px">
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border-top:1px solid #dce8f1">
+                <tr>
+                  <td style="padding-top:20px;font-size:15px;line-height:1.65;color:#385066">
+                    <strong style="color:#071524">{{business.owner_name}}</strong><br>
+                    {{business.business_name}}<br>
+                    {% if business.phone %}<a href="tel:{{business.phone}}" style="color:#165dcc;text-decoration:none">{{business.phone}}</a><br>{% endif %}
+                    <a href="{{website_url}}" style="color:#165dcc;text-decoration:none">{{website_url}}</a>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>

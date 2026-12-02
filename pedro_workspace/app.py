@@ -614,17 +614,22 @@ def create_app(test_config=None):
         data['display_date']=datetime.strptime(data['appointment_date'],'%Y-%m-%d').strftime('%d %B %Y')
         data['display_address']=', '.join(part for part in (data['address'],data['postcode']) if part)
         data['first_name']=data['name'].strip().split()[0] if data['name'].strip() else 'there'
-        return app.jinja_env.get_template('booking_customer_email.html').render(customer=data,business=business)
+        data['display_total']='£'+format(data['booked_value_pence']/100,'.2f') if data.get('booked_value_pence') is not None else 'To be confirmed'
+        data['service']='Cleaning as agreed'
+        website_url=business.get('website','')
+        if not website_url.startswith(('https://','http://')): website_url='https://www.appolocleaningservices.co.uk/'
+        review_link=business.get('review_url','')
+        if not review_link.startswith(('https://','http://')): review_link=''
+        return app.jinja_env.get_template('booking_customer_email.html').render(customer=data,business=business,website_url=website_url,review_link=review_link)
 
     def review_body(item,business):
         name=item['name'].strip().split()[0] if item['name'].strip() else 'there'
-        return (f"Hi {name},\n\nThank you for choosing {business['business_name']}. We really appreciate your business.\n\nIf you have a couple of minutes, we would be very grateful if you could leave us a Google review. Your feedback helps our business.\n\n{business['review_url']}\n\nThank you,\n{business['owner_name']}\n{business['business_name']}")
+        return (f"Hi {name},\n\nThank you for choosing {business['business_name']}. I really appreciate your business.\n\nIf you have a moment, I would really appreciate a Google review.\n\n{business['review_url']}\n\nThank you,\n{business['owner_name']}\n{business['business_name']}")
 
     def review_html(item,business):
-        data=dict(item)
-        data['first_name']=data['name'].strip().split()[0] if data['name'].strip() else 'there'
         link=business['review_url'] if business['review_url'].startswith(('https://','http://')) else '#'
-        return app.jinja_env.get_template('review_customer_email.html').render(customer=data,business=business,review_link=link)
+        body=review_body(item,business).replace('\n\n'+business['review_url']+'\n\n','\n\n',1) if business['review_url'] else review_body(item,business)
+        return app.jinja_env.get_template('review_customer_email.html').render(business=business['business_name'],logo='https://carpet-cleaning-crm.onrender.com/pedro/static/appolo-skyline-logo.png',body=body,review_link=link)
 
     @app.get('/customer-emails')
     @login_required
@@ -708,7 +713,7 @@ def create_app(test_config=None):
     @login_required
     def preview_confirmation(customer_id):
         with connection() as db:
-            row=db.execute('SELECT b.*,c.name,c.email FROM booking_requests b JOIN customers c ON c.id=b.customer_id WHERE c.id=? AND b.submitted_at IS NOT NULL ORDER BY b.id DESC LIMIT 1',(customer_id,)).fetchone()
+            row=db.execute('SELECT b.*,c.name,c.email,c.booked_value_pence FROM booking_requests b JOIN customers c ON c.id=b.customer_id WHERE c.id=? AND b.submitted_at IS NOT NULL ORDER BY b.id DESC LIMIT 1',(customer_id,)).fetchone()
             business=dict(db.execute('SELECT * FROM business_settings WHERE id=1').fetchone())
         example=False
         if not row:
@@ -874,7 +879,7 @@ def create_app(test_config=None):
             now=int(time.time())
             with connection() as db:
                 db.execute('BEGIN IMMEDIATE')
-                item=db.execute("SELECT q.id,q.kind,q.booking_id,b.appointment_date,b.appointment_time,b.address,b.postcode,c.name,c.email,c.status,c.repeat_reminder_days FROM message_queue q JOIN booking_requests b ON b.id=q.booking_id JOIN customers c ON c.id=b.customer_id WHERE q.status='pending' AND q.due_at<=? AND (q.kind NOT IN ('review','repeat') OR (c.status='Completed' AND b.id=(SELECT MAX(b2.id) FROM booking_requests b2 WHERE b2.customer_id=c.id AND b2.submitted_at IS NOT NULL))) ORDER BY q.due_at LIMIT 1",(now,)).fetchone()
+                item=db.execute("SELECT q.id,q.kind,q.booking_id,b.appointment_date,b.appointment_time,b.address,b.postcode,c.name,c.email,c.status,c.repeat_reminder_days,c.booked_value_pence FROM message_queue q JOIN booking_requests b ON b.id=q.booking_id JOIN customers c ON c.id=b.customer_id WHERE q.status='pending' AND q.due_at<=? AND (q.kind NOT IN ('review','repeat') OR (c.status='Completed' AND b.id=(SELECT MAX(b2.id) FROM booking_requests b2 WHERE b2.customer_id=c.id AND b2.submitted_at IS NOT NULL))) ORDER BY q.due_at LIMIT 1",(now,)).fetchone()
                 if not item:
                     db.commit()  # Release the claim lock before checking the separate queue.
                     process_standalone_reviews()

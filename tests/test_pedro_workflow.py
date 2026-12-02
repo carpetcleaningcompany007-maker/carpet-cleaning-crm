@@ -21,10 +21,18 @@ class WorkflowTest(unittest.TestCase):
             hub=client.get('/pedro/customer-emails')
             self.assertIn(b'Preview booking confirmation',hub.data);self.assertIn(b'Preview Google review email',hub.data)
             self.assertIn(b'Preview Google review email',client.get('/pedro/').data)
-            for kind, expected in [('confirmation',b'BOOKING CONFIRMED'),('review',b'Leave a Google review')]:
+            for kind, expected in [('confirmation',b'Booking confirmed'),('review',b'Leave a Google review')]:
                 page=client.get('/pedro/customer-emails/'+kind+'/preview')
                 self.assertEqual(page.status_code,200);self.assertIn(b'Example only',page.data);self.assertIn(expected,page.data)
                 self.assertIn("style-src 'self' 'unsafe-inline'",page.headers['Content-Security-Policy'])
+                rendered=html.unescape(page.data.decode())
+                self.assertNotIn('Paul Nicholas',rendered);self.assertNotIn('07802 563213',rendered)
+                if kind=='confirmation':
+                    for content in ('booking-cleaning.webp','Your technician','Job details','Before I arrive','Satisfaction guaranteed','To be confirmed'):
+                        self.assertIn(content,rendered)
+                    self.assertIn('appolo-skyline-logo.png',rendered)
+                else:
+                    self.assertIn('I really appreciate your business',rendered)
             self.assertEqual(client.get('/pedro/customer-emails/other/preview').status_code,404)
             self.assertEqual(sent,[])
 
@@ -101,7 +109,7 @@ class WorkflowTest(unittest.TestCase):
             client.post(link,data={'csrf':customer_csrf,'name':'Test Customer','email':'test@example.test','phone':'07000000000','address':'1 Test Road','postcode':'OX1 1AA'})
             with closing(sqlite3.connect(dbpath)) as db:
                 self.assertEqual(db.execute('SELECT count(*) FROM message_queue').fetchone()[0],1)
-            confirmation_preview=client.get('/pedro/customers/1/preview-confirmation');self.assertIn(b'BOOKING CONFIRMED',confirmation_preview.data)
+            confirmation_preview=client.get('/pedro/customers/1/preview-confirmation');self.assertIn(b'Booking confirmed',confirmation_preview.data)
             detail=client.get('/pedro/customers/1');self.assertIn(b'filled.count.soap',detail.data);self.assertIn(b'Gate code at arrival',detail.data)
             app.extensions['pedro_process_messages']()
             self.assertEqual(len(sent),2);self.assertIn('10:30',sent[1][2]); self.assertIn('furniture',sent[1][2]);self.assertIn(sent[1][6],html.unescape(confirmation_preview.data.decode()))
