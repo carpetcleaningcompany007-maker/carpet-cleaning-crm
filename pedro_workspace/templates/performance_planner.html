@@ -33,11 +33,13 @@
     </div>
     <p class="perf-footnote">The £220 starting estimate comes from Paul’s invoices, some of which already included protection. The £15 extra is an adjustable illustration from the invoice comparison, not a proven protection charge. Adjust the starting value to avoid counting protection twice. Replace both estimates with Hiago’s own figures when known.</p>
     <p id="job-price-explanation" class="perf-footnote"></p>
+    <p id="planner-update" class="perf-footnote" role="status" aria-live="polite"></p>
     <p class="perf-footnote">Add expenses only once. Google Ads and the management fee are included separately.</p>
     <p id="planner-error" role="status" class="planner-error" hidden>Enter valid numbers, including a cost per enquiry above zero. Choose 1–7 working days, 1–3 jobs per day and a conversion rate between 1% and 100%.</p>
     <div id="planner-results">
       <h3>Monthly forecast at your ad budget</h3>
-      <p class="perf-footnote">The ad estimate uses Google’s 30.4-day monthly budget calculation and assumes the full budget is spent. Daily charges can vary. Enquiries, jobs and income are estimates, not actual results.</p>
+      <p class="perf-footnote">The ad estimate uses Google’s 30.4-day monthly budget calculation and assumes the full budget is spent. Jobs are limited to the working days and jobs per day selected. Daily charges can vary. Enquiries, jobs and income are estimates, not actual results.</p>
+      <p id="capacity-note" class="perf-footnote"></p>
       <div class="planner-stats"><div><span>Estimated Google Ads per month</span><strong id="month-budget">—</strong></div><div><span>Ads management fee per month</span><strong id="month-management">—</strong></div><div><span>Estimated enquiries per month</span><strong id="month-leads">—</strong></div><div><span>Estimated jobs per month</span><strong id="month-jobs">—</strong><small id="month-per-day"></small></div><div><span>Estimated income per month</span><strong id="month-income">—</strong></div><div><span>Other expenses per month</span><strong id="month-expenses">—</strong></div><div><span>Total spending per month</span><strong id="month-total-cost">—</strong></div><div><span>Left per month before tax</span><strong id="month-left">—</strong></div></div>
       <h3>Your job target</h3>
       <p id="target-result" class="perf-footnote"></p>
@@ -46,6 +48,7 @@
       <p class="perf-footnote">These target scenarios calculate the ad spend needed for the jobs shown, using the selected cost per enquiry and strike rate. They are not capped by the daily budget above.</p>
       <div class="planner-scroll"><table class="planner-table"><thead><tr><th>Target</th><th>Jobs / month</th><th>Income / month</th><th>Ads / month</th><th>Management / month</th><th>Other costs / month</th><th>Total cost / month</th><th>Left / month</th><th>Ads / day needed</th></tr></thead><tbody id="target-comparison"></tbody></table></div>
       <h3>Monthly forecast at different strike rates</h3>
+      <p class="perf-footnote">Each row shows a different strike rate, using your selected budget and job limit. Your selected rate controls the main forecast above.</p>
       <div class="planner-scroll"><table class="planner-table"><thead><tr><th>Enquiries becoming jobs</th><th>Estimated jobs / month</th><th>Income / month</th><th>Google Ads / month</th><th>Management / month</th><th>Other costs / month</th><th>Left / month</th></tr></thead><tbody id="month-comparison"></tbody></table></div>
       <div id="month-graph" class="planner-graph" aria-label="Estimated monthly amount left by strike rate"></div>
       <p class="perf-footnote">Jobs and enquiries are rounded for display; money is calculated before rounding. Figures assume the cost per enquiry and job value stay constant and exclude tax and costs not entered.</p>
@@ -62,5 +65,5 @@
     </div>
   </section>
 </div>
-<script src="{{url_for('static',filename='profit-planner.js',v=5)}}" defer></script>
+<script src="{{url_for('static',filename='profit-planner.js',v=6)}}" defer></script>
 {% endblock %}

@@ -16,10 +16,11 @@
     const current=model(v.jobs,v.rate);
     const weeksPerMonth=52/12, budgetPerMonth=v.dailyBudget*30.4;
     const monthly=rate => {
-      const leads=budgetPerMonth/v.leadCost, jobs=leads*rate/100;
+      const leads=budgetPerMonth/v.leadCost, potentialJobs=leads*rate/100;
+      const jobs=Math.min(potentialJobs,v.jobs*v.days*weeksPerMonth);
       const revenue=jobs*effectiveJobValue;
       const expenses=jobs*v.perJob+v.days*weeksPerMonth*v.perDay+v.perWeek*weeksPerMonth+v.insurance+v.chemicals+v.vehicle+v.perMonth;
-      return {leads,jobs,revenue,expenses,left:revenue-budgetPerMonth-expenses-v.managementFee};
+      return {leads,jobs,potentialJobs,revenue,expenses,left:revenue-budgetPerMonth-expenses-v.managementFee};
     };
     const projection=monthly(v.rate), workingDays=v.days*weeksPerMonth;
     const whole=x=>new Intl.NumberFormat('en-GB',{maximumFractionDigits:0}).format(x);
@@ -33,9 +34,11 @@
     document.getElementById('month-expenses').textContent=money.format(projection.expenses);
     document.getElementById('month-total-cost').textContent=money.format(budgetPerMonth+projection.expenses+v.managementFee);
     document.getElementById('month-left').textContent=money.format(projection.left);
+    document.getElementById('planner-update').textContent='Updated: about '+whole(projection.jobs)+' jobs per month and '+money.format(projection.left)+' left per month before tax.';
+    document.getElementById('capacity-note').textContent=projection.potentialJobs>projection.jobs+0.001 ? 'At the selected strike rate the budget could bring about '+whole(projection.potentialJobs)+' jobs, but the forecast is limited to about '+whole(projection.jobs)+' by the working days and jobs per day selected. The full advertising budget is still included.' : 'The forecast is within the working days and jobs per day selected.';
     const targetJobs=v.jobs*workingDays, targetAds=targetJobs*v.leadCost/(v.rate/100);
     const difference=Math.round((targetAds-budgetPerMonth)*100)/100;
-    document.getElementById('target-result').textContent='Your target of '+v.jobs+' job'+(v.jobs===1?'':'s')+' per working day is about '+whole(targetJobs)+' jobs per month. At the selected budget and assumptions, the forecast is about '+whole(projection.jobs)+'.';
+    document.getElementById('target-result').textContent='Your target of '+v.jobs+' job'+(v.jobs===1?'':'s')+' per working day is about '+whole(targetJobs)+' jobs per month. At the selected budget and assumptions, the forecast is about '+whole(projection.jobs)+' jobs after applying that limit.';
     document.getElementById('target-budget').textContent='Estimated ads needed for that target: '+money.format(targetAds)+' per month (about '+money.format(targetAds/30.4)+' per calendar day). '+(difference>0?'That is '+money.format(difference)+' more per month than the selected budget.':'The selected budget covers that estimate.');
     const targetBody=document.getElementById('target-comparison');targetBody.replaceChildren();
     [[1,5],[2,5],[1,7],[2,7]].forEach(([jobs,days])=>{
@@ -72,5 +75,5 @@
     monthElement('polyline',{points:outcomes.map((value,i)=>`${x(i)},${monthY(value)}`).join(' '),class:'line-one'});
     monthGraph.append(monthSvg);
   }
-  ids.forEach(id=>fields[id].addEventListener('input',update)); update();
+  ids.forEach(id=>{fields[id].addEventListener('input',update);fields[id].addEventListener('change',update);}); update();
 })();
