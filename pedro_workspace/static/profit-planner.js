@@ -1,7 +1,7 @@
 (() => {
   const ids = ['jobValue','leadCost','days','jobs','rate','perJob','perDay','perWeek','insurance','chemicals','vehicle','perMonth'];
   const fields = Object.fromEntries(ids.map(id => [id, document.getElementById(id)]));
-  const money = new Intl.NumberFormat('en-GB',{style:'currency',currency:'GBP'});
+  const money = new Intl.NumberFormat('en-GB',{style:'currency',currency:'GBP',minimumFractionDigits:0,maximumFractionDigits:0});
   try { const saved=JSON.parse(localStorage.getItem('appolo-profit-planner-v1') || '{}'); ids.forEach(id => { if (saved[id] !== undefined) fields[id].value=saved[id]; }); } catch (_) {}
   function update() {
     const v=Object.fromEntries(ids.map(id => [id, fields[id].value === '' ? NaN : Number(fields[id].value)]));

@@ -7,7 +7,7 @@
   {% include '_performance_navigation.html' %}
   <section class="perf-card">
     <div class="perf-card-head"><div><p class="perf-kicker">ACTUAL RESULTS</p><h3>Last 30 days</h3><p>{{start}} to {{end}} · checked {{checked_at}}</p></div></div>
-    <div class="planner-stats"><div><span>Payments recorded</span><strong>£{{'%.2f'|format(income_pounds)}}</strong><small>{{income_count}} entries</small></div><div><span>Receipts recorded</span><strong>£{{'%.2f'|format(expenses_pounds)}}</strong><small>{{expenses_count}} entries</small></div><div><span>Google Ads spend</span><strong>Not connected</strong><small>Requires Google Ads connection</small></div><div><span>Actual profit after ads</span><strong>Not available</strong><small>Ad spend is missing</small></div></div>
+    <div class="planner-stats"><div><span>Payments recorded</span><strong>£{{'{:,.0f}'.format(income_pounds)}}</strong><small>{{income_count}} entries</small></div><div><span>Receipts recorded</span><strong>£{{'{:,.0f}'.format(expenses_pounds)}}</strong><small>{{expenses_count}} entries</small></div><div><span>Google Ads spend</span><strong>Not connected</strong><small>Requires Google Ads connection</small></div><div><span>Actual profit after ads</span><strong>Not available</strong><small>Ad spend is missing</small></div></div>
     <p class="perf-footnote">Income and receipts update from records in this workspace when the page opens. They may be incomplete; recorded payments are not necessarily jobs. Google Ads figures do not currently sync here.</p>
     <a href="{{url_for('performance_money')}}">View income and expenses</a>
   </section>
@@ -37,9 +37,9 @@
       <h3>Weekly amount left at each strike rate</h3>
       <div class="planner-legend"><span><i class="planner-key key-one"></i>1 job a day</span><span><i class="planner-key key-two"></i>2 jobs a day</span><span><i class="planner-key key-three"></i>3 jobs a day</span></div>
       <div id="planner-graph" class="planner-graph" aria-label="Weekly amount left by conversion rate"></div>
-      <p class="perf-footnote">These are estimates, not confirmed performance. Average monthly expenses are converted to weekly using 12 months ÷ 52 weeks. A lower conversion rate requires more enquiries and increases ad cost per job.</p>
+      <p class="perf-footnote">Estimates are shown to the nearest pound. Average monthly expenses are converted to weekly using 12 months ÷ 52 weeks. A lower conversion rate requires more enquiries and increases ad cost per job.</p>
     </div>
   </section>
 </div>
-<script src="{{url_for('static',filename='profit-planner.js',v=2)}}" defer></script>
+<script src="{{url_for('static',filename='profit-planner.js',v=3)}}" defer></script>
 {% endblock %}

@@ -28,7 +28,7 @@ def test_planner_uses_recorded_money_within_last_30_days_and_requires_login():
         response = client.get('/performance/planner')
         body = response.get_data(as_text=True)
         assert response.status_code == 200
-        assert '£120.00' in body and '£15.00' in body
-        assert '£200.00' not in body
+        assert '£120' in body and '£15' in body
+        assert '£200' not in body
         assert 'Google Ads figures do not currently sync here' in body
         assert 'Actual profit after ads' in body and 'Not available' in body
