@@ -19,7 +19,7 @@ from .receipts import register_receipts, backup_reminder_due, CATEGORY_LABELS
 ROOT = Path(__file__).resolve().parent
 NAVIGATION = (
     ('dashboard', 'Dashboard'), ('customers', 'Customer library'), ('jobs', 'Jobs'),
-    ('performance', 'Performance'), ('prospect_search', 'Business growth'),
+    ('performance', 'Performance'), ('performance_planner', 'Profit planner'), ('prospect_search', 'Business growth'),
     ('review_card', 'Google review QR'), ('customer_emails', 'Customer emails'), ('documents', 'Quotes & invoices'), ('performance_money', 'Income & expenses'),
     ('receipts', 'Add a receipt'), ('business_settings', 'Business settings'),
 )
@@ -198,6 +198,8 @@ def create_app(test_config=None):
         labels = dict(NAVIGATION)
         if not isinstance(order, list) or any(not isinstance(key, str) for key in order): order = []
         order = list(dict.fromkeys(key for key in order if key in labels))
+        if 'performance_planner' not in order and 'performance' in order:
+            order.insert(order.index('performance') + 1, 'performance_planner')
         order.extend(key for key in labels if key not in order)
         return {'csrf_token':session.get('csrf',''), 'nav_page':request.endpoint, 'business':business, 'navigation':[(key, labels[key]) for key in order]}
 
@@ -210,7 +212,7 @@ def create_app(test_config=None):
             abort(400)
         valid = [key for key, _ in NAVIGATION]
         if not isinstance(order, list) or any(not isinstance(key, str) for key in order) or len(set(order)) != len(order): abort(400)
-        for new_entry in ('performance_money','customer_emails'):
+        for new_entry in ('performance_money','customer_emails','performance_planner'):
             if new_entry not in order: order.append(new_entry)
         if set(order) != set(valid): abort(400)
         with connection() as db:
