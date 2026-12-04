@@ -14,7 +14,7 @@ from werkzeug.security import check_password_hash, generate_password_hash
 from .import_formspree import import_formspree
 from .import_whatconverts import import_leads
 from .performance_reports import build_reports
-from .website_sync import import_website_submission, marketing_source, authorized_google_identity
+from .website_sync import import_website_submission, marketing_source, authorized_google_identity, is_test_submission
 from .receipts import register_receipts, backup_reminder_due, CATEGORY_LABELS
 ROOT = Path(__file__).resolve().parent
 NAVIGATION = (
@@ -63,6 +63,7 @@ def create_app(test_config=None):
         INSERT OR IGNORE INTO prospect_preferences(id) VALUES(1);
         CREATE TABLE IF NOT EXISTS workspace_migrations (name TEXT PRIMARY KEY);
         CREATE TABLE IF NOT EXISTS formspree_imports (source_key TEXT PRIMARY KEY, customer_id INTEGER, raw_json TEXT NOT NULL, flag TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS website_enquiry_alerts (id INTEGER PRIMARY KEY, source_key TEXT NOT NULL UNIQUE, created_at INTEGER NOT NULL, reviewed_at INTEGER);
         CREATE TABLE IF NOT EXISTS whatconverts_leads (lead_id TEXT PRIMARY KEY, customer_id INTEGER NOT NULL, lead_date TEXT NOT NULL DEFAULT '', lead_type TEXT NOT NULL DEFAULT '', marketing_source TEXT NOT NULL DEFAULT '', campaign TEXT NOT NULL DEFAULT '', keyword TEXT NOT NULL DEFAULT '', quote_value TEXT NOT NULL DEFAULT '', sales_value TEXT NOT NULL DEFAULT '', review_flag TEXT NOT NULL DEFAULT '', raw_json TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS expense_receipts (id INTEGER PRIMARY KEY, expense_date TEXT NOT NULL, supplier TEXT NOT NULL, description TEXT NOT NULL DEFAULT '', category TEXT NOT NULL, amount_pence INTEGER NOT NULL, original_name TEXT NOT NULL, file_extension TEXT NOT NULL, file_mime TEXT NOT NULL, file_data BLOB NOT NULL, created_at INTEGER NOT NULL);
         CREATE TABLE IF NOT EXISTS receipt_backup_reminders (id INTEGER PRIMARY KEY CHECK(id=1), remind_after INTEGER NOT NULL DEFAULT 0);
@@ -78,6 +79,21 @@ def create_app(test_config=None):
         if 'quoted_value_pence' not in cols: db.execute('ALTER TABLE customers ADD COLUMN quoted_value_pence INTEGER')
         if 'booked_value_pence' not in cols: db.execute('ALTER TABLE customers ADD COLUMN booked_value_pence INTEGER')
         if 'library_removed_at' not in cols: db.execute('ALTER TABLE customers ADD COLUMN library_removed_at INTEGER')
+        # Bring in recent existing website enquiries once, without reviving old imports.
+        if not db.execute("SELECT 1 FROM workspace_migrations WHERE name='website_enquiry_alerts_v1'").fetchone():
+            cutoff = datetime.now(timezone.utc) - timedelta(days=7)
+            for source_key, raw in db.execute("SELECT source_key, raw_json FROM formspree_imports WHERE source_key LIKE 'website-sync:%'").fetchall():
+                try:
+                    fields = json.loads(raw)
+                    value = str(fields.get('_date', '')).strip()
+                    try: submitted = datetime.fromisoformat(value.replace('Z', '+00:00'))
+                    except ValueError: submitted = datetime.strptime(value, '%Y-%m-%d %H:%M:%S')
+                    if submitted.tzinfo is None: submitted = submitted.replace(tzinfo=ZoneInfo('Europe/London'))
+                    if cutoff <= submitted.astimezone(timezone.utc) <= datetime.now(timezone.utc) and not is_test_submission(fields):
+                        db.execute('INSERT OR IGNORE INTO website_enquiry_alerts(source_key,created_at) VALUES(?,?)', (source_key, int(submitted.timestamp())))
+                except (ValueError, TypeError, AttributeError):
+                    continue
+            db.execute("INSERT INTO workspace_migrations(name) VALUES('website_enquiry_alerts_v1')")
         business_cols = {r[1] for r in db.execute('PRAGMA table_info(business_settings)')}
         if not db.execute("SELECT 1 FROM workspace_migrations WHERE name='felix_owner_and_sectors'").fetchone():
             db.execute("UPDATE business_settings SET owner_name='Felix' WHERE lower(trim(owner_name))='pedro'")
@@ -230,7 +246,22 @@ def create_app(test_config=None):
                 FROM customers c JOIN booking_requests b ON b.id=(SELECT id FROM booking_requests WHERE customer_id=c.id AND submitted_at IS NOT NULL ORDER BY id DESC LIMIT 1)
                 WHERE c.status IN ('Booked','Completed') AND b.appointment_date=? ORDER BY b.appointment_time,c.name COLLATE NOCASE''',(today.isoformat(),))]
             receipts_backup_due=backup_reminder_due(db)
-        return render_template('home_crm.html',totals=totals,today_jobs=today_jobs,today=today,receipts_backup_due=receipts_backup_due)
+            alerts = [dict(r) for r in db.execute('''SELECT a.id, a.created_at, c.id AS customer_id, c.name, f.raw_json
+                FROM website_enquiry_alerts a JOIN formspree_imports f ON f.source_key=a.source_key
+                JOIN customers c ON c.id=f.customer_id WHERE a.reviewed_at IS NULL AND c.library_removed_at IS NULL
+                ORDER BY a.created_at DESC, a.id DESC''')]
+            for alert in alerts:
+                try: alert['fields'] = json.loads(alert.pop('raw_json'))
+                except (ValueError, TypeError): alert['fields'] = {}
+        return render_template('home_crm.html',totals=totals,today_jobs=today_jobs,today=today,receipts_backup_due=receipts_backup_due,website_alerts=alerts)
+
+    @app.post('/website-enquiries/<int:alert_id>/review')
+    @login_required
+    def review_website_enquiry(alert_id):
+        with connection() as db:
+            result = db.execute('UPDATE website_enquiry_alerts SET reviewed_at=? WHERE id=? AND reviewed_at IS NULL', (int(time.time()), alert_id))
+            if not result.rowcount: abort(404)
+        return redirect(url_for('dashboard'))
 
     @app.get('/performance')
     @login_required

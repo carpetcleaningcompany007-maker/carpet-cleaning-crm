@@ -2,8 +2,14 @@
 import json
 import re
 import os
+import time
 
 from .import_whatconverts import digits
+
+
+def is_test_submission(fields):
+    text = ' '.join(str(fields.get(key, '')) for key in ('name', 'message', 'enquiry_summary')).lower()
+    return 'test only' in text or 'test-only' in text or 'do not contact' in text
 
 
 def authorized_google_identity(authorization):
@@ -74,4 +80,7 @@ def import_website_submission(db, submission):
                                  (name, email, phone, flag)).lastrowid
     db.execute('INSERT INTO formspree_imports(source_key,customer_id,raw_json,flag) VALUES(?,?,?,?)',
                (source_key, customer_id, json.dumps(fields, ensure_ascii=False), flag))
+    if not is_test_submission(fields):
+        db.execute('INSERT OR IGNORE INTO website_enquiry_alerts(source_key,created_at) VALUES(?,?)',
+                   (source_key, int(time.time())))
     return 'imported'

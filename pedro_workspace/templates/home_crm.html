@@ -1,6 +1,15 @@
 {% extends 'base.html' %}
 {% block title %}Website &amp; Google Ads Management{% endblock %}
 {% block content %}
+{% if website_alerts %}
+<section class="enquiry-alert" aria-labelledby="enquiry-alert-title">
+  <div class="enquiry-alert-heading"><div><span class="enquiry-alert-label">NEEDS YOUR ATTENTION</span><h2 id="enquiry-alert-title">{% if website_alerts|length == 1 %}New web enquiry received{% else %}{{ website_alerts|length }} new web enquiries{% endif %}</h2><p>Review each enquiry, then create a quote or arrange the booking.</p></div></div>
+  <div class="enquiry-alert-list">{% for alert in website_alerts %}
+    <article class="enquiry-alert-item"><div class="enquiry-alert-info"><h3>{{ alert.name }}</h3><p>{% if alert.fields.service %}{{ alert.fields.service }}{% else %}Website enquiry{% endif %}{% if alert.fields.postcode %} · {{ alert.fields.postcode }}{% endif %}</p>{% if alert.fields.message %}<p class="enquiry-alert-message">{{ alert.fields.message }}</p>{% endif %}</div>
+    <div class="enquiry-alert-actions"><a class="button" href="{{url_for('customer_detail',customer_id=alert.customer_id)}}">View &amp; arrange booking</a><a class="button enquiry-alert-quote" href="{{url_for('document_edit',kind='quote',customer_id=alert.customer_id)}}">Create draft quote</a><form method="post" action="{{url_for('review_website_enquiry',alert_id=alert.id)}}"><input type="hidden" name="csrf" value="{{csrf_token}}"><button class="enquiry-alert-done" type="submit">Mark reviewed</button></form></div></article>
+  {% endfor %}</div>
+</section>
+{% endif %}
 <section class="takeaway"><div><span class="eyebrow">WELCOME BACK</span><h2>Your day, at a glance.</h2><p>Keep enquiries and confirmed work clearly organised.</p></div><a href="{{url_for('customers')}}">Open enquiries →</a></section>
 <section class="panel"><h2>Receipts &amp; expenses</h2>{% if receipts_backup_due %}<p><strong>Time to download a copy of your receipts.</strong> Keep it somewhere safe for your accountant.</p>{% else %}<p>Save receipts and prepare a download for your accountant.</p>{% endif %}<a class="button" href="{{url_for('receipts')}}">Open receipts →</a></section>
 <section class="panel"><h2>Ask for a Google review</h2><p>Show a customer your review card and let them scan the code on their phone.</p><a class="button" href="{{url_for('review_card')}}">Open review card →</a></section>

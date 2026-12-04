@@ -60,3 +60,42 @@ class WebsiteSyncTests(unittest.TestCase):
             self.assertEqual(response.status_code, 400)
         with closing(sqlite3.connect(self.path)) as db, db:
             self.assertEqual(db.execute('SELECT COUNT(*) FROM customers').fetchone()[0], 0)
+
+    def test_new_enquiry_alert_persists_until_reviewed_and_repeats_are_distinct(self):
+        with patch.dict(os.environ, {'PEDRO_WEBSITE_SYNC_KEY': self.key}):
+            headers = {'X-Website-Sync-Key': self.key}
+            lead = dict(self.lead, name='Zaitoon', message='Clean the stairs and sofa')
+            self.client.post('/integrations/website-enquiry', json=lead, headers=headers)
+            self.client.post('/integrations/website-enquiry', json=lead, headers=headers)
+            self.client.post('/integrations/website-enquiry', json=dict(lead, submission_id='second-enquiry-123456789'), headers=headers)
+            self.client.post('/integrations/website-enquiry', json=dict(lead, submission_id='test-enquiry-123456789', message='TEST ONLY - do not contact'), headers=headers)
+        with self.client.session_transaction() as session:
+            session['workspace'] = 'pedro'
+            session['csrf'] = 'csrf-test'
+        page = self.client.get('/').get_data(as_text=True)
+        self.assertIn('2 new web enquiries', page)
+        self.assertIn('Clean the stairs and sofa', page)
+        self.assertIn('/customers/1', page)
+        self.assertIn('/documents/quote/new?customer_id=1', page)
+        self.assertEqual(self.client.post('/website-enquiries/1/review', data={'csrf':'bad'}).status_code, 400)
+        self.assertEqual(self.client.post('/website-enquiries/1/review', data={'csrf':'csrf-test'}).status_code, 302)
+        page = self.client.get('/').get_data(as_text=True)
+        self.assertIn('New web enquiry received', page)
+        self.assertEqual(self.client.post('/website-enquiries/2/review', data={'csrf':'csrf-test'}).status_code, 302)
+        self.assertNotIn('New web enquiry received', self.client.get('/').get_data(as_text=True))
+        with closing(sqlite3.connect(self.path)) as db:
+            self.assertEqual(db.execute('SELECT COUNT(*) FROM customers').fetchone()[0], 1)
+            self.assertEqual(db.execute('SELECT COUNT(*) FROM formspree_imports').fetchone()[0], 3)
+
+    def test_existing_recent_enquiry_is_backfilled_once(self):
+        from datetime import datetime, timedelta, timezone
+        with closing(sqlite3.connect(self.path)) as db, db:
+            db.execute("DELETE FROM workspace_migrations WHERE name='website_enquiry_alerts_v1'")
+            db.execute("INSERT INTO customers(id,name) VALUES(1,'Recent customer')")
+            for key, when in [('recent', datetime.now(timezone.utc) - timedelta(hours=1)), ('old', datetime.now(timezone.utc) - timedelta(days=10))]:
+                db.execute('INSERT INTO formspree_imports VALUES(?,?,?,?)', ('website-sync:'+key, 1, json.dumps({'_date':when.isoformat(), 'name':'Recent customer'}), ''))
+        config = {'TESTING': True, 'SECRET_KEY': 'test', 'ADMIN_PASSWORD_HASH': generate_password_hash('password'), 'DATABASE': self.path}
+        create_app(config)
+        create_app(config)
+        with closing(sqlite3.connect(self.path)) as db:
+            self.assertEqual(db.execute('SELECT source_key FROM website_enquiry_alerts').fetchall(), [('website-sync:recent',)])
