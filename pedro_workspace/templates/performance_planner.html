@@ -21,7 +21,8 @@
       <label>Google Ads budget per calendar day (£)<input id="dailyBudget" type="number" min="0" step="0.01" value="30"></label>
       <label>Google Ads management fee per month (£)<input id="managementFee" type="number" min="0" step="0.01" value="250"></label>
       <label>Working days per week<input id="days" type="number" min="1" max="7" step="1" value="5"></label>
-      <label>Jobs per day<input id="jobs" type="number" min="1" max="3" step="1" value="2"></label>
+      <label>Target jobs per day<input id="jobs" type="number" min="1" step="1" value="2"></label>
+      <label>Maximum jobs per day for the monthly forecast<select id="unlimited"><option value="1" selected>No limit</option><option value="0">Use target jobs per day as the limit</option></select></label>
       <label>Enquiries becoming jobs (%)<select id="rate">{% for rate in range(5, 101, 5) %}<option value="{{rate}}"{% if rate == 50 %} selected{% endif %}>{{rate}}%</option>{% endfor %}</select></label>
       <label>Fuel and materials per job (£)<input id="perJob" type="number" min="0" step="0.01" value="15"></label>
       <label>Other expenses per working day (£)<input id="perDay" type="number" min="0" step="0.01" value="0"></label>
@@ -35,10 +36,10 @@
     <p id="job-price-explanation" class="perf-footnote"></p>
     <p id="planner-update" class="perf-footnote" role="status" aria-live="polite"></p>
     <p class="perf-footnote">Add expenses only once. Google Ads and the management fee are included separately.</p>
-    <p id="planner-error" role="status" class="planner-error" hidden>Enter valid numbers, including a cost per enquiry above zero. Choose 1–7 working days, 1–3 jobs per day and a conversion rate between 1% and 100%.</p>
+    <p id="planner-error" role="status" class="planner-error" hidden>Enter valid numbers, including a cost per enquiry above zero, at least one whole job per day, 1–7 working days and a conversion rate between 1% and 100%.</p>
     <div id="planner-results">
       <h3>Monthly forecast at your ad budget</h3>
-      <p class="perf-footnote">The ad estimate uses Google’s 30.4-day monthly budget calculation and assumes the full budget is spent. Jobs are limited to the working days and jobs per day selected. Daily charges can vary. Enquiries, jobs and income are estimates, not actual results.</p>
+      <p class="perf-footnote">The ad estimate uses Google’s 30.4-day monthly budget calculation and assumes the full budget is spent. Daily charges can vary. Enquiries, jobs and income are estimates, not actual results.</p>
       <p id="capacity-note" class="perf-footnote"></p>
       <div class="planner-stats"><div><span>Estimated Google Ads per month</span><strong id="month-budget">—</strong></div><div><span>Ads management fee per month</span><strong id="month-management">—</strong></div><div><span>Estimated enquiries per month</span><strong id="month-leads">—</strong></div><div><span>Estimated jobs per month</span><strong id="month-jobs">—</strong><small id="month-per-day"></small></div><div><span>Estimated income per month</span><strong id="month-income">—</strong></div><div><span>Other expenses per month</span><strong id="month-expenses">—</strong></div><div><span>Total spending per month</span><strong id="month-total-cost">—</strong></div><div><span>Left per month before tax</span><strong id="month-left">—</strong></div></div>
       <h3>Your job target</h3>
@@ -48,7 +49,7 @@
       <p class="perf-footnote">These target scenarios calculate the ad spend needed for the jobs shown, using the selected cost per enquiry and strike rate. They are not capped by the daily budget above.</p>
       <div class="planner-scroll"><table class="planner-table"><thead><tr><th>Target</th><th>Jobs / month</th><th>Income / month</th><th>Ads / month</th><th>Management / month</th><th>Other costs / month</th><th>Total cost / month</th><th>Left / month</th><th>Ads / day needed</th></tr></thead><tbody id="target-comparison"></tbody></table></div>
       <h3>Monthly forecast at different strike rates</h3>
-      <p class="perf-footnote">Each row shows a different strike rate, using your selected budget and job limit. Your selected rate controls the main forecast above.</p>
+      <p class="perf-footnote">Each row shows a different strike rate, using your selected budget and any job limit. Your selected rate controls the main forecast above.</p>
       <div class="planner-scroll"><table class="planner-table"><thead><tr><th>Enquiries becoming jobs</th><th>Estimated jobs / month</th><th>Income / month</th><th>Google Ads / month</th><th>Management / month</th><th>Other costs / month</th><th>Left / month</th></tr></thead><tbody id="month-comparison"></tbody></table></div>
       <div id="month-graph" class="planner-graph" aria-label="Estimated monthly amount left by strike rate"></div>
       <p class="perf-footnote">Jobs and enquiries are rounded for display; money is calculated before rounding. Figures assume the cost per enquiry and job value stay constant and exclude tax and costs not entered.</p>
@@ -57,7 +58,7 @@
       <div class="planner-stats"><div><span>Income per week</span><strong id="revenue">—</strong></div><div><span>Estimated ad spend per week</span><strong id="ads">—</strong></div><div><span>Management fee per week</span><strong id="weekly-management">—</strong></div><div><span>Other expenses per week</span><strong id="expenses">—</strong></div><div><span>Left per week before tax</span><strong id="remaining">—</strong></div></div>
       <p id="daily" class="perf-footnote"></p>
       <h3>Compare strike rates</h3><p class="perf-footnote">Estimated amount left per week before tax and any costs not entered.</p>
-      <div class="planner-scroll"><table class="planner-table"><thead><tr><th>Enquiries becoming jobs</th><th>1 job a day</th><th>2 jobs a day</th><th>3 jobs a day</th><th>Ad cost per job</th></tr></thead><tbody id="comparison"></tbody></table></div>
+      <div class="planner-scroll"><table class="planner-table"><thead><tr><th>Enquiries becoming jobs</th><th>1 job a day</th><th>2 jobs a day</th><th>3 jobs a day</th><th>Your target</th><th>Ad cost per job</th></tr></thead><tbody id="comparison"></tbody></table></div>
       <h3>Weekly amount left at each strike rate</h3>
       <div class="planner-legend"><span><i class="planner-key key-one"></i>1 job a day</span><span><i class="planner-key key-two"></i>2 jobs a day</span><span><i class="planner-key key-three"></i>3 jobs a day</span></div>
       <div id="planner-graph" class="planner-graph" aria-label="Weekly amount left by conversion rate"></div>
@@ -65,5 +66,5 @@
     </div>
   </section>
 </div>
-<script src="{{url_for('static',filename='profit-planner.js',v=6)}}" defer></script>
+<script src="{{url_for('static',filename='profit-planner.js',v=7)}}" defer></script>
 {% endblock %}

@@ -1,11 +1,11 @@
 (() => {
-  const ids = ['jobValue','protection','protectionUplift','leadCost','dailyBudget','managementFee','days','jobs','rate','perJob','perDay','perWeek','insurance','chemicals','vehicle','perMonth'];
+  const ids = ['jobValue','protection','protectionUplift','leadCost','dailyBudget','managementFee','days','jobs','unlimited','rate','perJob','perDay','perWeek','insurance','chemicals','vehicle','perMonth'];
   const fields = Object.fromEntries(ids.map(id => [id, document.getElementById(id)]));
   const money = new Intl.NumberFormat('en-GB',{style:'currency',currency:'GBP',minimumFractionDigits:0,maximumFractionDigits:0});
   try { const saved=JSON.parse(localStorage.getItem('appolo-profit-planner-v1') || '{}'); ids.forEach(id => { if (saved[id] !== undefined) { if(id==='rate' && fields[id].options && !Array.from(fields[id].options).some(option=>Number(option.value)===Number(saved[id]))) { const option=document.createElement('option');option.value=saved[id];option.textContent=saved[id]+'%';fields[id].append(option); } fields[id].value=saved[id]; } }); } catch (_) {}
   function update() {
     const v=Object.fromEntries(ids.map(id => [id, fields[id].value === '' ? NaN : Number(fields[id].value)]));
-    const invalid=ids.some(id => !Number.isFinite(v[id]) || v[id]<0) || v.leadCost<=0 || ![0,1].includes(v.protection) || !Number.isInteger(v.days) || v.days<1 || v.days>7 || !Number.isInteger(v.jobs) || v.jobs<1 || v.jobs>3 || v.rate<1 || v.rate>100;
+    const invalid=ids.some(id => !Number.isFinite(v[id]) || v[id]<0) || v.leadCost<=0 || ![0,1].includes(v.protection) || ![0,1].includes(v.unlimited) || !Number.isInteger(v.days) || v.days<1 || v.days>7 || !Number.isSafeInteger(v.jobs) || v.jobs<1 || v.rate<1 || v.rate>100;
     document.getElementById('planner-error').hidden=!invalid;
     document.getElementById('planner-results').hidden=invalid;
     if (invalid) return;
@@ -17,7 +17,7 @@
     const weeksPerMonth=52/12, budgetPerMonth=v.dailyBudget*30.4;
     const monthly=rate => {
       const leads=budgetPerMonth/v.leadCost, potentialJobs=leads*rate/100;
-      const jobs=Math.min(potentialJobs,v.jobs*v.days*weeksPerMonth);
+      const jobs=v.unlimited ? potentialJobs : Math.min(potentialJobs,v.jobs*v.days*weeksPerMonth);
       const revenue=jobs*effectiveJobValue;
       const expenses=jobs*v.perJob+v.days*weeksPerMonth*v.perDay+v.perWeek*weeksPerMonth+v.insurance+v.chemicals+v.vehicle+v.perMonth;
       return {leads,jobs,potentialJobs,revenue,expenses,left:revenue-budgetPerMonth-expenses-v.managementFee};
@@ -35,10 +35,10 @@
     document.getElementById('month-total-cost').textContent=money.format(budgetPerMonth+projection.expenses+v.managementFee);
     document.getElementById('month-left').textContent=money.format(projection.left);
     document.getElementById('planner-update').textContent='Updated: about '+whole(projection.jobs)+' jobs per month and '+money.format(projection.left)+' left per month before tax.';
-    document.getElementById('capacity-note').textContent=projection.potentialJobs>projection.jobs+0.001 ? 'At the selected strike rate the budget could bring about '+whole(projection.potentialJobs)+' jobs, but the forecast is limited to about '+whole(projection.jobs)+' by the working days and jobs per day selected. The full advertising budget is still included.' : 'The forecast is within the working days and jobs per day selected.';
+    document.getElementById('capacity-note').textContent=v.unlimited ? 'No maximum number of jobs is applied to this forecast. Check that the estimated jobs per working day are achievable.' : projection.potentialJobs>projection.jobs+0.001 ? 'At the selected strike rate the budget could bring about '+whole(projection.potentialJobs)+' jobs, but the forecast is limited to about '+whole(projection.jobs)+' by the working days and jobs per day selected. The full advertising budget is still included.' : 'The forecast is within the working days and jobs per day selected.';
     const targetJobs=v.jobs*workingDays, targetAds=targetJobs*v.leadCost/(v.rate/100);
     const difference=Math.round((targetAds-budgetPerMonth)*100)/100;
-    document.getElementById('target-result').textContent='Your target of '+v.jobs+' job'+(v.jobs===1?'':'s')+' per working day is about '+whole(targetJobs)+' jobs per month. At the selected budget and assumptions, the forecast is about '+whole(projection.jobs)+' jobs after applying that limit.';
+    document.getElementById('target-result').textContent='Your target of '+v.jobs+' job'+(v.jobs===1?'':'s')+' per working day is about '+whole(targetJobs)+' jobs per month. At the selected budget and assumptions, the forecast is about '+whole(projection.jobs)+' jobs'+(v.unlimited?' with no job limit.':' after applying that limit.');
     document.getElementById('target-budget').textContent='Estimated ads needed for that target: '+money.format(targetAds)+' per month (about '+money.format(targetAds/30.4)+' per calendar day). '+(difference>0?'That is '+money.format(difference)+' more per month than the selected budget.':'The selected budget covers that estimate.');
     const targetBody=document.getElementById('target-comparison');targetBody.replaceChildren();
     [[1,5],[2,5],[1,7],[2,7]].forEach(([jobs,days])=>{
@@ -54,7 +54,7 @@
     const monthlyBody=document.getElementById('month-comparison'), monthGraph=document.getElementById('month-graph'); monthlyBody.replaceChildren(); monthGraph.replaceChildren();
     const rates=[20,25,30,35,40,45,50,55,60];
     rates.forEach(rate => {
-      const tr=document.createElement('tr'); [rate+'%',...([1,2,3].map(j=>money.format(model(j,rate).left))),money.format(v.leadCost/(rate/100))].forEach(value=>{const td=document.createElement('td');td.textContent=value;tr.append(td);}); tbody.append(tr);
+      const tr=document.createElement('tr'); [rate+'%',...([1,2,3].map(j=>money.format(model(j,rate).left))),money.format(model(v.jobs,rate).left),money.format(v.leadCost/(rate/100))].forEach(value=>{const td=document.createElement('td');td.textContent=value;tr.append(td);}); tbody.append(tr);
       const m=monthly(rate), monthRow=document.createElement('tr'); [rate+'%','About '+whole(m.jobs),money.format(m.revenue),money.format(budgetPerMonth),money.format(v.managementFee),money.format(m.expenses),money.format(m.left)].forEach(value=>{const td=document.createElement('td');td.textContent=value;monthRow.append(td);});monthlyBody.append(monthRow);
     });
     const ns='http://www.w3.org/2000/svg', svg=document.createElementNS(ns,'svg');
