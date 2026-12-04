@@ -14,7 +14,7 @@
     document.getElementById('job-price-explanation').textContent='Forecast value per job: '+money.format(effectiveJobValue)+(v.protection ? ' with the selected protection extra.' : ' without an additional protection amount.');
     const model=(jobs,rate,days=v.days) => { const revenue=jobs*days*effectiveJobValue; const ads=jobs*days*v.leadCost/(rate/100); const expenses=jobs*days*v.perJob+days*v.perDay+v.perWeek+(v.insurance+v.chemicals+v.vehicle+v.perMonth)*12/52; const management=v.managementFee*12/52; return {revenue,ads,expenses,management,left:revenue-ads-expenses-management}; };
     const current=model(v.jobs,v.rate);
-    const weeksPerMonth=52/12, budgetPerMonth=v.dailyBudget*365/12;
+    const weeksPerMonth=52/12, budgetPerMonth=v.dailyBudget*30.4;
     const monthly=rate => {
       const leads=budgetPerMonth/v.leadCost, jobs=leads*rate/100;
       const revenue=jobs*effectiveJobValue;
@@ -36,12 +36,12 @@
     const targetJobs=v.jobs*workingDays, targetAds=targetJobs*v.leadCost/(v.rate/100);
     const difference=Math.round((targetAds-budgetPerMonth)*100)/100;
     document.getElementById('target-result').textContent='Your target of '+v.jobs+' job'+(v.jobs===1?'':'s')+' per working day is about '+whole(targetJobs)+' jobs per month. At the selected budget and assumptions, the forecast is about '+whole(projection.jobs)+'.';
-    document.getElementById('target-budget').textContent='Estimated ads needed for that target: '+money.format(targetAds)+' per month (about '+money.format(targetAds*12/365)+' per calendar day). '+(difference>0?'That is '+money.format(difference)+' more per month than the selected budget.':'The selected budget covers that estimate.');
+    document.getElementById('target-budget').textContent='Estimated ads needed for that target: '+money.format(targetAds)+' per month (about '+money.format(targetAds/30.4)+' per calendar day). '+(difference>0?'That is '+money.format(difference)+' more per month than the selected budget.':'The selected budget covers that estimate.');
     const targetBody=document.getElementById('target-comparison');targetBody.replaceChildren();
     [[1,5],[2,5],[1,7],[2,7]].forEach(([jobs,days])=>{
       const weekly=model(jobs,v.rate,days), factor=weeksPerMonth, monthlyJobs=jobs*days*factor;
       const revenue=weekly.revenue*factor, ads=weekly.ads*factor, expenses=weekly.expenses*factor, management=v.managementFee;
-      const row=document.createElement('tr');[jobs+' job'+(jobs===1?'':'s')+'/day, '+days+' days/week','About '+whole(monthlyJobs),money.format(revenue),money.format(ads),money.format(management),money.format(expenses),money.format(ads+management+expenses),money.format(revenue-ads-management-expenses),money.format(ads*12/365)].forEach(value=>{const cell=document.createElement('td');cell.textContent=value;row.append(cell);});targetBody.append(row);
+      const row=document.createElement('tr');[jobs+' job'+(jobs===1?'':'s')+'/day, '+days+' days/week','About '+whole(monthlyJobs),money.format(revenue),money.format(ads),money.format(management),money.format(expenses),money.format(ads+management+expenses),money.format(revenue-ads-management-expenses),money.format(ads/30.4)].forEach(value=>{const cell=document.createElement('td');cell.textContent=value;row.append(cell);});targetBody.append(row);
     });
     for (const key of ['revenue','ads','expenses']) document.getElementById(key).textContent=money.format(current[key]);
     document.getElementById('weekly-management').textContent=money.format(current.management);
