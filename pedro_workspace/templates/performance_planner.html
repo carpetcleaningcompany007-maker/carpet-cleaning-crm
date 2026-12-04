@@ -1,0 +1,45 @@
+{% extends 'base.html' %}
+{% block title %}Profit planner{% endblock %}
+{% block content %}
+<div class="performance-page planner">
+  <div class="perf-intro"><div><p class="perf-kicker">APPOLO CLEANING SERVICES</p><h2>Actual results and predictions</h2><p>See recorded income and compare possible outcomes as you change the figures.</p></div></div>
+  {% include '_performance_navigation.html' %}
+  <section class="perf-card">
+    <div class="perf-card-head"><div><p class="perf-kicker">ACTUAL RESULTS</p><h3>Last 30 days</h3><p>{{start}} to {{end}} · checked {{checked_at}}</p></div></div>
+    <div class="planner-stats"><div><span>Payments recorded</span><strong>£{{'%.2f'|format(income_pounds)}}</strong><small>{{income_count}} entries</small></div><div><span>Receipts recorded</span><strong>£{{'%.2f'|format(expenses_pounds)}}</strong><small>{{expenses_count}} entries</small></div><div><span>Google Ads spend</span><strong>Not connected</strong><small>Requires Google Ads connection</small></div><div><span>Actual profit after ads</span><strong>Not available</strong><small>Ad spend is missing</small></div></div>
+    <p class="perf-footnote">Income and receipts update from records in this workspace when the page opens. They may be incomplete; recorded payments are not necessarily jobs. Google Ads figures do not currently sync here.</p>
+    <a href="{{url_for('performance_money')}}">View income and expenses</a>
+  </section>
+  <section class="perf-card" style="margin-top:20px">
+    <div class="perf-card-head"><div><p class="perf-kicker">PREDICTIONS</p><h3>Plan your working week</h3><p>Change the figures to see estimated results. Inputs are saved on this browser.</p></div></div>
+    <div class="planner-inputs">
+      <label>Average value per job (£)<input id="jobValue" type="number" min="0" step="0.01" value="120"></label>
+      <label>Cost per enquiry (£)<input id="leadCost" type="number" min="0" step="0.01" value="15"></label>
+      <label>Working days per week<input id="days" type="number" min="1" max="7" step="1" value="5"></label>
+      <label>Jobs per day<input id="jobs" type="number" min="1" max="3" step="1" value="2"></label>
+      <label>Enquiries becoming jobs (%)<input id="rate" type="number" min="1" max="100" step="1" value="50"></label>
+      <label>Fuel and materials per job (£)<input id="perJob" type="number" min="0" step="0.01" value="15"></label>
+      <label>Other expenses per working day (£)<input id="perDay" type="number" min="0" step="0.01" value="0"></label>
+      <label>Other expenses per week (£)<input id="perWeek" type="number" min="0" step="0.01" value="0"></label>
+      <label>Insurance per month (£)<input id="insurance" type="number" min="0" step="0.01" value="0"></label>
+      <label>Chemicals per month (£)<input id="chemicals" type="number" min="0" step="0.01" value="0"></label>
+      <label>Vehicle costs per month (£)<input id="vehicle" type="number" min="0" step="0.01" value="0"></label>
+      <label>Other costs per month (£)<input id="perMonth" type="number" min="0" step="0.01" value="0"></label>
+    </div>
+    <p class="perf-footnote">Add insurance, chemicals or fuel only if they are not already included in the per-job figure. Advertising spend is calculated from the cost per enquiry and strike rate, so do not enter it again as an expense.</p>
+    <p id="planner-error" role="status" class="planner-error" hidden>Please enter valid numbers. Choose 1–7 working days, 1–3 jobs per day and a conversion rate between 1% and 100%.</p>
+    <div id="planner-results">
+      <div class="planner-stats"><div><span>Income per week</span><strong id="revenue">—</strong></div><div><span>Estimated ad spend per week</span><strong id="ads">—</strong></div><div><span>Other expenses per week</span><strong id="expenses">—</strong></div><div><span>Left per week before tax</span><strong id="remaining">—</strong></div></div>
+      <p id="daily" class="perf-footnote"></p>
+      <h3>Compare strike rates</h3><p class="perf-footnote">Estimated amount left per week before tax and any costs not entered.</p>
+      <div class="planner-scroll"><table class="planner-table"><thead><tr><th>Enquiries becoming jobs</th><th>1 job a day</th><th>2 jobs a day</th><th>3 jobs a day</th><th>Ad cost per job</th></tr></thead><tbody id="comparison"></tbody></table></div>
+      <div id="planner-graph" class="planner-graph" aria-label="Weekly amount left by conversion rate"></div>
+      <p class="perf-footnote">These are estimates, not confirmed performance. Average monthly expenses are converted to weekly using 12 months ÷ 52 weeks. A lower conversion rate requires more enquiries and increases ad cost per job.</p>
+    </div>
+  </section>
+</div>
+<style>
+.planner-inputs,.planner-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:14px}.planner-inputs label{display:grid;gap:7px;font-weight:600;color:#243d54}.planner-inputs input{width:100%;box-sizing:border-box;border:1px solid #b9c8d4;border-radius:7px;padding:10px;font:inherit}.planner-stats{margin:18px 0}.planner-stats>div{background:#f3f7fb;border-radius:9px;padding:14px;display:grid;gap:5px}.planner-stats span,.planner-stats small{color:#576f85}.planner-stats strong{font-size:1.2rem}.planner-scroll{overflow-x:auto}.planner-table{border-collapse:collapse;width:100%;min-width:620px}.planner-table th,.planner-table td{text-align:right;padding:10px;border-bottom:1px solid #dbe4eb}.planner-table th:first-child,.planner-table td:first-child{text-align:left}.planner-graph{display:grid;gap:8px;margin:18px 0}.planner-graph-row{display:grid;grid-template-columns:45px 1fr 85px;align-items:center;gap:8px}.planner-bar-track{height:13px;background:#e9eef3;border-radius:8px;overflow:hidden}.planner-bar{height:100%;background:#197a70}.planner-error{color:#a32f2f;font-weight:600}@media(max-width:550px){.planner-inputs{grid-template-columns:repeat(2,minmax(0,1fr))}.planner-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.planner-stats strong{font-size:1rem}}
+</style>
+<script src="{{url_for('static',filename='profit-planner.js',v=1)}}" defer></script>
+{% endblock %}

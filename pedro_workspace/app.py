@@ -379,6 +379,20 @@ def create_app(test_config=None):
             data={'expense':expense,'income':income,'accepted':accepted,'invoices':invoices,'jobs':jobs,'categories':categories,'chart':chart,'income_rows':income_rows},
             category_labels=CATEGORY_LABELS)
 
+    @app.get('/performance/planner')
+    @login_required
+    def performance_planner():
+        today = datetime.now(ZoneInfo('Europe/London')).date()
+        start = (today - timedelta(days=29)).isoformat()
+        end = today.isoformat()
+        with connection() as db:
+            income = db.execute('SELECT COUNT(*) AS count, COALESCE(SUM(amount_pence),0) AS total FROM income_entries WHERE deleted_at IS NULL AND received_date BETWEEN ? AND ?', (start, end)).fetchone()
+            expenses = db.execute('SELECT COUNT(*) AS count, COALESCE(SUM(amount_pence),0) AS total FROM expense_receipts WHERE expense_date BETWEEN ? AND ?', (start, end)).fetchone()
+        return render_template('performance_planner.html', report='planner', start=start, end=end,
+            income_count=income['count'], income_pounds=income['total']/100,
+            expenses_count=expenses['count'], expenses_pounds=expenses['total']/100,
+            checked_at=datetime.now(ZoneInfo('Europe/London')).strftime('%d %b %Y at %H:%M'))
+
     @app.get('/terms-privacy')
     @login_required
     def terms_privacy():
