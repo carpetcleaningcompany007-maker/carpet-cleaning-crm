@@ -1,0 +1,24 @@
+.planner .planner-predictions{margin-top:20px}
+.planner .planner-inputs,.planner .planner-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:14px}
+.planner .planner-inputs label{display:grid;gap:7px;font-weight:600;color:#243d54}
+.planner .planner-inputs input{width:100%;box-sizing:border-box;border:1px solid #b9c8d4;border-radius:7px;padding:10px;font:inherit;background:#fff}
+.planner .planner-stats{margin:18px 0}
+.planner .planner-stats>div{background:#f3f7fb;border-radius:9px;padding:14px;display:grid;gap:5px;min-width:0}
+.planner .planner-stats span,.planner .planner-stats small{color:#576f85}
+.planner .planner-stats strong{font-size:1.2rem;color:#112d4d}
+.planner .planner-scroll{overflow-x:auto}
+.planner .planner-table{border-collapse:collapse;width:100%;min-width:620px}
+.planner .planner-table th,.planner .planner-table td{text-align:right;padding:10px;border-bottom:1px solid #dbe4eb}
+.planner .planner-table th:first-child,.planner .planner-table td:first-child{text-align:left}
+.planner .planner-table thead{background:#f3f7fb;color:#243d54}
+.planner .planner-legend{display:flex;flex-wrap:wrap;gap:16px;color:#526b7f;font-size:13px;margin:14px 0 4px}
+.planner .planner-key{display:inline-block;width:18px;height:4px;border-radius:4px;vertical-align:middle;margin-right:6px}
+.planner .key-one{background:#1c8074}.planner .key-two{background:#3868a2}.planner .key-three{background:#c8902e}
+.planner .planner-graph{margin:6px 0 18px;overflow-x:auto}
+.planner .planner-graph svg{width:100%;min-width:540px;height:auto;display:block}
+.planner .planner-graph .grid{stroke:#d9e5ed;stroke-width:1}
+.planner .planner-graph text{font:12px Arial,sans-serif;fill:#526b7f}
+.planner .planner-graph polyline{fill:none;stroke-width:3;stroke-linejoin:round;stroke-linecap:round}
+.planner .planner-graph .line-one{stroke:#1c8074}.planner .planner-graph .line-two{stroke:#3868a2}.planner .planner-graph .line-three{stroke:#c8902e}
+.planner .planner-error{color:#a32f2f;font-weight:600}
+@media(max-width:550px){.planner .planner-inputs,.planner .planner-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.planner .planner-stats strong{font-size:1rem}.planner .planner-graph svg{min-width:540px}}
