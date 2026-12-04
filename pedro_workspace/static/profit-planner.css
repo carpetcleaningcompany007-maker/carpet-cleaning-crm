@@ -1,7 +1,7 @@
 .planner .planner-predictions{margin-top:20px}
 .planner .planner-inputs,.planner .planner-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:14px}
 .planner .planner-inputs label{display:grid;gap:7px;font-weight:600;color:#243d54}
-.planner .planner-inputs input{width:100%;box-sizing:border-box;border:1px solid #b9c8d4;border-radius:7px;padding:10px;font:inherit;background:#fff}
+.planner .planner-inputs input,.planner .planner-inputs select{width:100%;box-sizing:border-box;border:1px solid #b9c8d4;border-radius:7px;padding:10px;font:inherit;background:#fff}
 .planner .planner-stats{margin:18px 0}
 .planner .planner-stats>div{background:#f3f7fb;border-radius:9px;padding:14px;display:grid;gap:5px;min-width:0}
 .planner .planner-stats span,.planner .planner-stats small{color:#576f85}
