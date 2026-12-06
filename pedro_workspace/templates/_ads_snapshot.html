@@ -1,0 +1,32 @@
+<section class="perf-card" aria-label="Latest Oxford campaign results">
+  <div class="perf-card-head"><div><p class="perf-kicker">LATEST OXFORD CAMPAIGN</p><h3>Google Ads and website enquiries</h3><p>{% if snapshot %}{{snapshot.start_date}} to {{snapshot.end_date}} · Ads figures checked {{snapshot.checked_at}}{% else %}Add the latest campaign figures to see performance here.{% endif %}</p></div></div>
+  {% if snapshot %}
+  <div class="perf-stats report-stats">
+    <article><span>Ad spend</span><strong>£{{'%.2f'|format(snapshot.spend_pence/100)}}</strong><small>Oxford 14-mile campaign</small></article>
+    <article><span>Total account ad spend</span><strong>{% if snapshot.account_spend_pence is not none %}£{{'%.2f'|format(snapshot.account_spend_pence/100)}}{% else %}—{% endif %}</strong><small>All campaigns in the period, including removed campaigns</small></article>
+    <article><span>Impressions</span><strong>{{snapshot.impressions}}</strong><small>Ads displayed</small></article>
+    <article><span>Clicks</span><strong>{{snapshot.clicks}}</strong><small>{% if snapshot.clicks %}£{{'%.2f'|format(snapshot.spend_pence/100/snapshot.clicks)}} per click{% else %}No clicks recorded{% endif %}</small></article>
+    <article><span>All genuine website enquiries</span><strong>{{snapshot.enquiries}}</strong><small>Duplicates for the same customer counted once</small></article>
+    <article><span>Ad spend per enquiry</span><strong>{% if snapshot.enquiries %}£{{'%.2f'|format(snapshot.spend_pence/100/snapshot.enquiries)}}{% else %}—{% endif %}</strong><small>All website and Ads enquiries</small></article>
+    <article><span>Account spend per enquiry</span><strong>{% if snapshot.enquiries and snapshot.account_spend_pence is not none %}£{{'%.2f'|format(snapshot.account_spend_pence/100/snapshot.enquiries)}}{% else %}—{% endif %}</strong><small>All account ad spend divided by all enquiries</small></article>
+    <article><span>Assumed Ads enquiries</span><strong>{{snapshot.assumed_ads_enquiries}}</strong><small>Includes {{snapshot.unsure}} marked unsure</small></article>
+    <article><span>Ad spend per assumed Ads enquiry</span><strong>{% if snapshot.assumed_ads_enquiries %}£{{'%.2f'|format(snapshot.spend_pence/100/snapshot.assumed_ads_enquiries)}}{% else %}—{% endif %}</strong><small>Ads spend divided by assumed Ads enquiries</small></article>
+    <article><span>Google-recorded conversions</span><strong>{{snapshot.conversions}}</strong><small>Google Ads main conversions</small></article>
+    <article><span>Booked job value</span><strong>{% if booked_value[1] %}£{{'%.2f'|format(booked_value[0]/100)}}{% else %}—{% endif %}</strong><small>All current booked or completed jobs with a value; not payment received</small></article>
+  </div>
+  <p class="perf-footnote">Enquiries are counted from the current customer records for the dates above; test submissions are excluded. Mark each customer's source as Google Ads, website, other, or unsure in their record. For reporting, unsure enquiries are included in assumed Ads enquiries; this is not verified Google attribution. Ad spend per enquiry excludes website and other marketing costs. Google figures update only when this report is refreshed; they are not live.</p>
+  {% endif %}
+  <details><summary>Update Google Ads figures</summary><p>Enter the Oxford 14-mile campaign totals from Google Ads. Customer enquiry counts are calculated separately from the customer records.</p>
+    <form method="post" action="{{url_for('save_ads_snapshot')}}" class="report-filters">
+      <input type="hidden" name="csrf" value="{{csrf_token}}">
+      <label>From<input type="date" name="start_date" value="{{snapshot.start_date if snapshot else ''}}" required></label>
+      <label>To<input type="date" name="end_date" value="{{snapshot.end_date if snapshot else ''}}" required></label>
+      <label>Impressions<input type="number" name="impressions" min="0" step="1" value="{{snapshot.impressions if snapshot else ''}}" required></label>
+      <label>Clicks<input type="number" name="clicks" min="0" step="1" value="{{snapshot.clicks if snapshot else ''}}" required></label>
+      <label>Ad spend (£)<input type="number" name="spend" min="0" step="0.01" value="{{'%.2f'|format(snapshot.spend_pence/100) if snapshot else ''}}" required></label>
+      <label>Total account ad spend (£)<input type="number" name="account_spend" min="0" step="0.01" value="{{'%.2f'|format(snapshot.account_spend_pence/100) if snapshot and snapshot.account_spend_pence is not none else ''}}"></label>
+      <label>Google-recorded conversions<input type="number" name="conversions" min="0" step="0.01" value="{{snapshot.conversions if snapshot else '0'}}" required></label>
+      <button type="submit">Save latest figures</button>
+    </form>
+  </details>
+</section>

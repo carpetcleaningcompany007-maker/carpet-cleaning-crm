@@ -69,9 +69,13 @@ def create_app(test_config=None):
         CREATE TABLE IF NOT EXISTS receipt_backup_reminders (id INTEGER PRIMARY KEY CHECK(id=1), remind_after INTEGER NOT NULL DEFAULT 0);
         CREATE TABLE IF NOT EXISTS workspace_preferences (id INTEGER PRIMARY KEY CHECK(id=1), navigation_order TEXT NOT NULL DEFAULT '[]');
         INSERT OR IGNORE INTO workspace_preferences(id) VALUES(1);
+        CREATE TABLE IF NOT EXISTS ads_performance_snapshot (id INTEGER PRIMARY KEY CHECK(id=1), start_date TEXT NOT NULL, end_date TEXT NOT NULL, impressions INTEGER NOT NULL, clicks INTEGER NOT NULL, spend_pence INTEGER NOT NULL, enquiries INTEGER NOT NULL, assumed_ads_enquiries INTEGER NOT NULL, conversions TEXT NOT NULL, checked_at TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS enquiry_source_marks (source_key TEXT PRIMARY KEY, attribution TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS booking_requests (id INTEGER PRIMARY KEY,customer_id INTEGER NOT NULL,token_hash TEXT NOT NULL UNIQUE,appointment_date TEXT NOT NULL,appointment_time TEXT NOT NULL,expires_at INTEGER NOT NULL,submitted_at INTEGER, address TEXT NOT NULL DEFAULT '',postcode TEXT NOT NULL DEFAULT '', form_email_status TEXT NOT NULL DEFAULT 'pending',created_at INTEGER NOT NULL);
         CREATE TABLE IF NOT EXISTS message_queue (id INTEGER PRIMARY KEY,booking_id INTEGER NOT NULL,kind TEXT NOT NULL, due_at INTEGER NOT NULL,status TEXT NOT NULL DEFAULT 'pending',error TEXT NOT NULL DEFAULT '', UNIQUE(booking_id,kind));''')
         db.execute("CREATE TABLE IF NOT EXISTS standalone_review_queue (id INTEGER PRIMARY KEY, customer_id INTEGER NOT NULL, trigger_date TEXT NOT NULL, due_at INTEGER NOT NULL, status TEXT NOT NULL DEFAULT 'pending', error TEXT NOT NULL DEFAULT '', UNIQUE(customer_id,trigger_date))")
+        snapshot_cols={r[1] for r in db.execute('PRAGMA table_info(ads_performance_snapshot)')}
+        if 'account_spend_pence' not in snapshot_cols: db.execute('ALTER TABLE ads_performance_snapshot ADD COLUMN account_spend_pence INTEGER')
         cols = {r[1] for r in db.execute('PRAGMA table_info(customers)')}
         if 'status' not in cols: db.execute("ALTER TABLE customers ADD COLUMN status TEXT NOT NULL DEFAULT 'Enquiry'")
         if 'repeat_reminder_days' not in cols: db.execute('ALTER TABLE customers ADD COLUMN repeat_reminder_days INTEGER NOT NULL DEFAULT 0')
@@ -79,6 +83,10 @@ def create_app(test_config=None):
         if 'quoted_value_pence' not in cols: db.execute('ALTER TABLE customers ADD COLUMN quoted_value_pence INTEGER')
         if 'booked_value_pence' not in cols: db.execute('ALTER TABLE customers ADD COLUMN booked_value_pence INTEGER')
         if 'library_removed_at' not in cols: db.execute('ALTER TABLE customers ADD COLUMN library_removed_at INTEGER')
+        if not db.execute("SELECT 1 FROM workspace_migrations WHERE name='manual_enquiry_attribution_v1'").fetchone():
+            db.execute("INSERT OR IGNORE INTO enquiry_source_marks SELECT f.source_key,'website' FROM formspree_imports f JOIN customers c ON c.id=f.customer_id WHERE c.notes LIKE '%Paul%reporting classification: website enquiry%'")
+            db.execute("INSERT OR IGNORE INTO enquiry_source_marks SELECT f.source_key,'google_ads' FROM formspree_imports f JOIN customers c ON c.id=f.customer_id WHERE c.notes LIKE '%Paul%reporting classification: Google Ads enquiry%'")
+            db.execute("INSERT INTO workspace_migrations(name) VALUES('manual_enquiry_attribution_v1')")
         # Bring in recent existing website enquiries once, without reviving old imports.
         if not db.execute("SELECT 1 FROM workspace_migrations WHERE name='website_enquiry_alerts_v1'").fetchone():
             cutoff = datetime.now(timezone.utc) - timedelta(days=7)
@@ -140,6 +148,27 @@ def create_app(test_config=None):
         with closing(sqlite3.connect(db_path)) as db:
             db.row_factory=sqlite3.Row
             with db: yield db
+    def get_ads_snapshot(db):
+        row=db.execute('SELECT * FROM ads_performance_snapshot WHERE id=1').fetchone()
+        if not row: return None
+        result=dict(row)
+        seen={}
+        for item in db.execute('''SELECT f.customer_id,f.raw_json,COALESCE(m.attribution,'unsure') AS attribution FROM formspree_imports f JOIN customers c ON c.id=f.customer_id LEFT JOIN enquiry_source_marks m ON m.source_key=f.source_key WHERE c.library_removed_at IS NULL'''):
+            try:
+                fields=json.loads(item['raw_json'])
+                if not isinstance(fields,dict) or is_test_submission(fields) or re.search(r'\btest\b',str(fields.get('name','')),re.I): continue
+                day=str(fields.get('_date',''))[:10]
+                if result['start_date']<=day<=result['end_date']:
+                    seen.setdefault(item['customer_id'],set()).add(item['attribution'])
+            except (ValueError,TypeError): continue
+        def best_source(values):
+            explicit=values-{'unsure'}
+            return next(iter(explicit)) if len(explicit)==1 else 'unsure'
+        sources=[best_source(values) for values in seen.values()]
+        result['enquiries']=len(seen)
+        result['assumed_ads_enquiries']=sum(source!='website' and source!='other' for source in sources)
+        result['unsure']=sum(source=='unsure' for source in sources)
+        return result
     def login_required(fn):
         @wraps(fn)
         def wrapped(*a, **kw):
@@ -273,6 +302,8 @@ def create_app(test_config=None):
             counts=dict(db.execute("SELECT COUNT(*) AS customers, COALESCE(SUM(status='Booked'),0) AS booked, COALESCE(SUM(status='Completed'),0) AS completed FROM customers").fetchone())
             counts['whatconverts']=db.execute('SELECT COUNT(*) FROM whatconverts_leads').fetchone()[0]
             counts['website']=db.execute('SELECT COUNT(*) FROM formspree_imports').fetchone()[0]
+            snapshot=get_ads_snapshot(db)
+            booked_value=db.execute("SELECT COALESCE(SUM(booked_value_pence),0), COUNT(booked_value_pence) FROM customers WHERE status IN ('Booked','Completed') AND library_removed_at IS NULL").fetchone()
             website_dates=[]
             for row in db.execute('SELECT raw_json FROM formspree_imports'):
                 try: website_dates.append(str(json.loads(row['raw_json']).get('_date','')))
@@ -293,7 +324,43 @@ def create_app(test_config=None):
             m['x']=60+i*112
             m['website_y']=round(200-160*m['website']/maximum,2)
             m['whatconverts_y']=round(200-160*m['whatconverts']/maximum,2)
-        return render_template('performance.html',counts=counts,months=months,maximum=maximum)
+        return render_template('performance.html',counts=counts,months=months,maximum=maximum,snapshot=snapshot,booked_value=booked_value)
+
+    @app.post('/performance/ads-snapshot')
+    @login_required
+    def save_ads_snapshot():
+        try:
+            start=request.form.get('start_date','').strip()
+            end=request.form.get('end_date','').strip()
+            start_day=datetime.strptime(start,'%Y-%m-%d').date()
+            end_day=datetime.strptime(end,'%Y-%m-%d').date()
+            if start_day.isoformat()!=start or end_day.isoformat()!=end or start_day>end_day or end_day>datetime.now(ZoneInfo('Europe/London')).date(): raise ValueError()
+            def whole(key):
+                value=request.form.get(key,'').strip()
+                if not value.isascii() or not value.isdigit(): raise ValueError()
+                number=int(value)
+                if number>100000000: raise ValueError()
+                return number
+            impressions=whole('impressions'); clicks=whole('clicks')
+            spend=Decimal(request.form.get('spend','').strip())
+            conversions=Decimal(request.form.get('conversions','').strip())
+            account_raw=request.form.get('account_spend','').strip()
+            account_spend=Decimal(account_raw) if account_raw else None
+            if not spend.is_finite() or spend<0 or spend>10000000 or spend.as_tuple().exponent < -2: raise ValueError()
+            if not conversions.is_finite() or conversions<0 or conversions>100000000 or conversions.as_tuple().exponent < -2: raise ValueError()
+            if account_spend is not None and (not account_spend.is_finite() or account_spend<spend or account_spend>10000000 or account_spend.as_tuple().exponent < -2): raise ValueError()
+            spend_pence=int((spend*100).quantize(Decimal('1'),rounding=ROUND_HALF_UP))
+            account_spend_pence=int((account_spend*100).quantize(Decimal('1'),rounding=ROUND_HALF_UP)) if account_spend is not None else None
+        except (ValueError, InvalidOperation, OverflowError):
+            flash('Please check the dates and numbers. Assumed Ads enquiries cannot exceed total enquiries.')
+            return redirect(url_for('performance_report',report='ads'))
+        checked=datetime.now(ZoneInfo('Europe/London')).strftime('%d %b %Y at %H:%M UK time')
+        with connection() as db:
+            db.execute('''INSERT INTO ads_performance_snapshot (id,start_date,end_date,impressions,clicks,spend_pence,enquiries,assumed_ads_enquiries,conversions,checked_at,account_spend_pence) VALUES(1,?,?,?,?,?,?,?,?,?,?)
+                ON CONFLICT(id) DO UPDATE SET start_date=excluded.start_date,end_date=excluded.end_date,impressions=excluded.impressions,clicks=excluded.clicks,spend_pence=excluded.spend_pence,enquiries=excluded.enquiries,assumed_ads_enquiries=excluded.assumed_ads_enquiries,conversions=excluded.conversions,checked_at=excluded.checked_at,account_spend_pence=excluded.account_spend_pence''',
+                (start,end,impressions,clicks,spend_pence,0,0,str(conversions),checked,account_spend_pence))
+        flash('Performance figures saved.')
+        return redirect(url_for('performance_report',report='ads'))
 
     @app.get('/performance/<report>')
     @login_required
@@ -306,6 +373,8 @@ def create_app(test_config=None):
         if origin not in ('all','website','whatconverts'): origin='all'
         with connection() as db:
             data=build_reports(db,period,origin,datetime.now(ZoneInfo('Europe/London')).date())
+            snapshot=get_ads_snapshot(db)
+            booked_value=db.execute("SELECT COALESCE(SUM(booked_value_pence),0), COUNT(booked_value_pence) FROM customers WHERE status IN ('Booked','Completed') AND library_removed_at IS NULL").fetchone()
         records=data['records']
         if report=='ads':
             paid=[r for r in records if r['source'].strip().lower()=='google' and r['medium'].strip().lower() in ('cpc','ppc','paid search','paidsearch')]
@@ -329,7 +398,7 @@ def create_app(test_config=None):
         for i,item in enumerate(trend):
             item['x']=60+i*112
             item['y']=round(196-150*item['count']/trend_max,2)
-        return render_template('performance_report.html',report=report,title=labels[report],labels=labels,period=period,origin=origin,data=data,rows=rows,barmax=max([1]+[v for _,v in rows]),paid_count=len(paid) if report=='ads' else 0,trend=trend,trend_max=trend_max,trend_total=sum(item['count'] for item in trend))
+        return render_template('performance_report.html',report=report,title=labels[report],labels=labels,period=period,origin=origin,data=data,rows=rows,barmax=max([1]+[v for _,v in rows]),paid_count=len(paid) if report=='ads' else 0,trend=trend,trend_max=trend_max,trend_total=sum(item['count'] for item in trend),snapshot=snapshot,booked_value=booked_value)
 
     @app.get('/performance/money')
     @login_required
@@ -540,6 +609,18 @@ def create_app(test_config=None):
         if status=='Completed':
             flash('Review request scheduled for the evening, provided email and review settings are complete.' if review_scheduled else 'No review request was scheduled. Check the appointment and its existing email status in the customer record.')
         return redirect(url_for('customers'))
+    @app.post('/customers/<int:customer_id>/enquiry-source')
+    @login_required
+    def save_enquiry_source(customer_id):
+        source=request.form.get('enquiry_attribution','')
+        source_key=request.form.get('source_key','')
+        if source not in ('unsure','website','google_ads','other'): abort(400)
+        with connection() as db:
+            if not db.execute('SELECT 1 FROM formspree_imports WHERE customer_id=? AND source_key=?',(customer_id,source_key)).fetchone(): abort(404)
+            db.execute('INSERT INTO enquiry_source_marks(source_key,attribution) VALUES(?,?) ON CONFLICT(source_key) DO UPDATE SET attribution=excluded.attribution',(source_key,source))
+        flash('Enquiry source saved. You can change it at any time.')
+        return redirect(url_for('customer_detail',customer_id=customer_id))
+
     @app.route('/customers/<int:customer_id>',methods=['GET','POST'])
     @login_required
     def customer_detail(customer_id):
@@ -567,10 +648,10 @@ def create_app(test_config=None):
                     flash('Review request scheduled for the evening, provided email and review settings are complete.' if review_scheduled else 'No review request was scheduled. Check the appointment and its existing email status below.')
                 return redirect(url_for('customer_detail',customer_id=customer_id))
             website_leads=[]
-            for item in db.execute('SELECT raw_json,flag FROM formspree_imports WHERE customer_id=?',(customer_id,)):
+            for item in db.execute("SELECT f.source_key,f.raw_json,f.flag,COALESCE(m.attribution,'unsure') AS attribution FROM formspree_imports f LEFT JOIN enquiry_source_marks m ON m.source_key=f.source_key WHERE f.customer_id=?",(customer_id,)):
                 try:
                     content=json.loads(item['raw_json'])
-                    if isinstance(content,dict): website_leads.append({'data':content,'flag':item['flag'],'marketing_source':marketing_source(content)})
+                    if isinstance(content,dict): website_leads.append({'data':content,'flag':item['flag'],'marketing_source':marketing_source(content),'source_key':item['source_key'],'attribution':item['attribution']})
                 except (TypeError,ValueError): pass
             imported_leads=[dict(r) for r in db.execute('SELECT lead_date,lead_type,marketing_source,campaign,keyword,quote_value,sales_value,review_flag,raw_json FROM whatconverts_leads WHERE customer_id=? ORDER BY lead_date DESC',(customer_id,))]
             for lead in imported_leads: lead['details']=whatconverts_details(lead['raw_json'])

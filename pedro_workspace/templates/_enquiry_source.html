@@ -1,0 +1,17 @@
+<div>
+  <h4>Where did this enquiry come from?</h4>
+  <p>Choose the best description. You can change it later. This does not change Google Ads or prove attribution.</p>
+  <form method="post" action="{{url_for('save_enquiry_source',customer_id=customer.id)}}">
+    <input type="hidden" name="csrf" value="{{csrf_token}}">
+    <input type="hidden" name="source_key" value="{{lead.source_key}}">
+    <label>Enquiry source
+      <select name="enquiry_attribution">
+        <option value="unsure" {% if lead.attribution=='unsure' %}selected{% endif %}>Not sure</option>
+        <option value="website" {% if lead.attribution=='website' %}selected{% endif %}>Website / not Google Ads</option>
+        <option value="google_ads" {% if lead.attribution=='google_ads' %}selected{% endif %}>Google Ads (manually marked)</option>
+        <option value="other" {% if lead.attribution=='other' %}selected{% endif %}>Another source</option>
+      </select>
+    </label>
+    <button type="submit">Save enquiry source</button>
+  </form>
+</div>

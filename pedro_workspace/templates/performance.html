@@ -4,6 +4,7 @@
 <div class="performance-page performance-summary">
   <div class="perf-intro"><div><p class="perf-kicker">APPOLO CLEANING SERVICES</p><h2>Your business performance</h2><p>A clear view of the enquiries and jobs in your workspace.</p></div><span class="perf-period">Last 6 months</span></div>
   {% include '_performance_navigation.html' %}
+  {% include '_ads_snapshot.html' %}
   <div class="perf-stats" aria-label="All-time workspace totals">
     <article><span>Customer records</span><strong>{{counts.customers}}</strong><small>All time</small></article>
     <article><span>Website imports</span><strong>{{counts.website}}</strong><small>Formspree records · all time</small></article>
@@ -29,7 +30,7 @@
       <div class="perf-source"><div><span><i class="perf-dot perf-dot-teal"></i>Transferred from WhatConverts</span><strong>{{counts.whatconverts}}</strong></div><div class="perf-bar-track"><svg viewBox="0 0 100 6" preserveAspectRatio="none" aria-hidden="true"><rect width="100" height="6" rx="3" class="perf-bar-bg"/><rect width="{{ (counts.whatconverts * 100 / [counts.website, counts.whatconverts, 1]|max)|round(1) }}" height="6" rx="3" class="perf-bar-teal"/></svg></div><a href="{{url_for('customers',source='whatconverts')}}">View transferred leads →</a></div>
       <p class="perf-footnote">The same enquiry may be in both sources, so these are not necessarily unique customers.</p>
     </section>
-    <section class="perf-card"><div class="perf-card-head"><div><p class="perf-kicker">MARKETING INSIGHTS</p><h3>Google Ads &amp; calls</h3><p>More reporting when the data is available</p></div></div><div class="perf-unavailable"><div><span>Ad spend</span><strong>—</strong></div><div><span>Cost per enquiry</span><strong>—</strong></div><div><span>Missed calls</span><strong>—</strong></div></div><p class="perf-footnote">These figures are not connected yet. Website forms also do not sync automatically. Imported quote and sales values are kept on customer records and are not treated as paid income.</p></section>
+    <section class="perf-card"><div class="perf-card-head"><div><p class="perf-kicker">MARKETING INSIGHTS</p><h3>Google Ads &amp; calls</h3><p>More reporting when the data is available</p></div></div><div class="perf-unavailable"><div><span>Ad spend</span><strong>—</strong></div><div><span>Cost per enquiry</span><strong>—</strong></div><div><span>Missed calls</span><strong>—</strong></div></div><p class="perf-footnote">The direct Google Ads feed is not connected yet; call tracking is also not connected. The Oxford campaign card above shows the most recently saved check. Enquiry imports can contain duplicates or tests; recorded job values are not payments received.</p></section>
   </div>
 </div>
 {% endblock %}
