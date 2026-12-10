@@ -9,6 +9,7 @@ from datetime import timedelta
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from functools import wraps
 from pathlib import Path
+from urllib.parse import urlparse
 from flask import Flask, abort, flash, jsonify, redirect, render_template, request, session, url_for, send_file
 from werkzeug.security import check_password_hash, generate_password_hash
 from PIL import Image as PillowImage, UnidentifiedImageError
@@ -121,7 +122,7 @@ def create_app(test_config=None):
             db.execute("UPDATE business_settings SET owner_name='Felix' WHERE lower(trim(owner_name))='pedro'")
             db.execute("UPDATE prospect_preferences SET business_types=? WHERE business_types=?", ('Hotels, pubs, restaurants, cafés, offices, care homes, dental practices, medical centres, nurseries, schools, clubs, gyms, shops, factories and communal buildings','Hotels, pubs, offices, care homes'))
             db.execute("INSERT INTO workspace_migrations(name) VALUES('felix_owner_and_sectors')")
-        for field in ('address','bank_account_name','bank_sort_code','bank_account_number'):
+        for field in ('address','bank_account_name','bank_sort_code','bank_account_number','facebook_url','instagram_url'):
             if field not in business_cols: db.execute(f"ALTER TABLE business_settings ADD COLUMN {field} TEXT NOT NULL DEFAULT ''")
         booking_cols = {r[1] for r in db.execute('PRAGMA table_info(booking_requests)')}
         for field in ('what3words','access_info'):
@@ -787,18 +788,32 @@ def create_app(test_config=None):
         kind = request.args.get('kind', 'carpet')
         brand = request.args.get('brand', 'appolo')
         months = request.args.get('months', '6')
+        include_reminder = request.args.get('include_reminder') == 'yes'
         if kind not in ('carpet', 'upholstery', 'christmas', 'easter') or brand not in ('appolo', 'carpet-company') or months not in ('3', '6', '12'):
             abort(400)
-        name = 'Appolo Cleaning Services' if brand == 'appolo' else 'The Carpet Cleaning Company'
-        signature = 'Felix' if brand == 'appolo' else 'Paul'
-        website = 'https://www.appolocleaningservices.co.uk/' if brand == 'appolo' else 'https://www.thecarpetcleaningcrew.co.uk/'
+        with connection() as db:
+            business = dict(db.execute('SELECT * FROM business_settings WHERE id=1').fetchone())
+        name = (business.get('business_name') or 'Appolo Cleaning Services') if brand == 'appolo' else 'The Carpet Cleaning Company'
+        is_appolo = brand == 'appolo' and name.strip().lower() == 'appolo cleaning services'
+        signature = (business.get('owner_name') or ('Felix' if is_appolo else 'The team')) if brand == 'appolo' else 'Paul'
+        def safe_link(value, fallback=''):
+            parsed=urlparse(value or '')
+            return value if parsed.scheme in ('http','https') and parsed.netloc else fallback
+        website = safe_link(business.get('website'), 'https://www.appolocleaningservices.co.uk/' if is_appolo else '') if brand == 'appolo' else 'https://www.thecarpetcleaningcrew.co.uk/'
+        phone = (business.get('phone') or ('07936 838502' if is_appolo else '')) if brand == 'appolo' else ''
+        email = (business.get('business_email') or ('info@appolocleaningservices.co.uk' if is_appolo else '')) if brand == 'appolo' else ''
+        facebook = safe_link(business.get('facebook_url'), 'https://www.facebook.com/share/18mUPTX3XH/?mibextid=wwXIfr' if is_appolo else '') if brand == 'appolo' else ''
+        instagram = safe_link(business.get('instagram_url'), 'https://www.instagram.com/appolocleaningservices/' if is_appolo else '') if brand == 'appolo' else ''
+        dial = re.sub(r'[^0-9+]', '', phone)
         logo = url_for('workspace_logo', _external=True, _scheme='https') if brand == 'appolo' else 'https://carpet-cleaning-crm.onrender.com/static/site/email-logo.png'
         subjects = {'carpet': 'A little refresh for your carpets?', 'upholstery': 'Time to freshen up your upholstery?',
                     'christmas': 'Wishing you a wonderful Christmas', 'easter': 'Wishing you a lovely Easter'}
         rendered = render_template('followup_email_design.html', kind=kind, business_name=name,
-                                   signature=signature, website=website, months=months, logo=logo)
+                                   signature=signature, website=website, months=months, logo=logo,
+                                   phone=phone, dial=dial, email=email, facebook=facebook, instagram=instagram,
+                                   include_reminder=include_reminder)
         return render_template('followup_email_preview.html', email=rendered, subject=subjects[kind],
-                               kind=kind, brand=brand, months=months)
+                               kind=kind, brand=brand, months=months, include_reminder=include_reminder)
 
     @app.get('/customer-emails/<kind>/preview')
     @login_required
@@ -1146,10 +1161,16 @@ def create_app(test_config=None):
     @app.route('/business-settings',methods=['GET','POST'])
     @login_required
     def business_settings():
-        fields=['business_name','owner_name','phone','business_email','copy_email','website','review_url','address','bank_account_name','bank_sort_code','bank_account_number']
+        fields=['business_name','owner_name','phone','business_email','copy_email','website','review_url','address','bank_account_name','bank_sort_code','bank_account_number','facebook_url','instagram_url']
         if request.method=='POST':
             values={key:request.form.get(key,'').strip()[:300] for key in fields}
             if not values['business_name']: flash('Please enter the business name.'); return redirect(url_for('business_settings'))
+            for key in ('website','review_url','facebook_url','instagram_url'):
+                if values[key]:
+                    parsed=urlparse(values[key])
+                    if parsed.scheme not in ('http','https') or not parsed.netloc:
+                        flash('Enter complete website and social links starting with https://. No changes were saved.')
+                        return redirect(url_for('business_settings'))
             bank_fields=('bank_account_name','bank_sort_code','bank_account_number')
             if any(values[k] for k in bank_fields):
                 sort_code=re.sub(r'[ -]','',values['bank_sort_code'])

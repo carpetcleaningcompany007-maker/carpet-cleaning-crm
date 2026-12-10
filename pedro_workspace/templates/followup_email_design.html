@@ -6,18 +6,26 @@
     <table role="presentation" cellpadding="0" cellspacing="0"><tr><td style="vertical-align:middle;padding-right:18px"><img src="{{logo}}" alt="{{business_name}} logo" width="82" style="display:block;width:82px;max-width:82px;height:auto;border:0"></td><td style="vertical-align:middle"><div style="font-size:11px;letter-spacing:1.6px;color:#d4ba72;font-weight:bold;text-transform:uppercase">A personal note from</div><div style="font-size:19px;font-weight:bold;line-height:1.3;margin-top:6px;color:#fff">{{business_name}}</div></td></tr></table>
   </td></tr>
   <tr><td style="height:4px;background:#d8b45d;font-size:0;line-height:0">&nbsp;</td></tr>
+  {% if kind == 'christmas' %}
+  <tr><td style="background:#123f38;text-align:center;padding:34px 24px;color:#fff">
+    <div style="font-size:12px;letter-spacing:3px;text-transform:uppercase;color:#e4ca83;font-weight:bold">Season's greetings</div>
+    <div style="font-family:Georgia,serif;font-size:32px;line-height:1.25;color:#fff;margin:12px 0">Wishing you a<br>beautiful Christmas</div>
+    <div style="width:64px;height:2px;background:#d8b45d;margin:15px auto"></div>
+    <div style="font-size:14px;color:#e9f5ed">With warm wishes from {{business_name}}</div>
+  </td></tr>
+  {% endif %}
   <tr><td style="padding:32px 28px 8px">
     {% if kind == 'carpet' %}
     <div style="font-size:11px;font-weight:bold;letter-spacing:2px;color:#1b837d;text-transform:uppercase">A fresher feel underfoot</div>
     <h1 style="font-size:30px;line-height:1.2;letter-spacing:-.6px;margin:14px 0 20px;color:#153650">Ready for a little refresh?</h1>
     <p style="font-size:16px;line-height:1.7">Hi Alex,</p>
-    <p style="font-size:16px;line-height:1.7">It’s been around {{months}} months since your carpet clean, so I thought I’d check in and see how everything is looking.</p>
+    <p style="font-size:16px;line-height:1.7">You’re a valued customer, so I wanted to check in. It’s been around {{months}} months since your carpet clean, and I hope everything is looking lovely.</p>
     <p style="font-size:16px;line-height:1.7">If your carpets could do with a freshen up, I’d be happy to help. Just reply to this email and let me know what you have in mind.</p>
     {% elif kind == 'upholstery' %}
     <div style="font-size:11px;font-weight:bold;letter-spacing:2px;color:#1b837d;text-transform:uppercase">A little care for your home</div>
     <h1 style="font-size:30px;line-height:1.2;letter-spacing:-.6px;margin:14px 0 20px;color:#153650">Give your upholstery a refresh</h1>
     <p style="font-size:16px;line-height:1.7">Hi Alex,</p>
-    <p style="font-size:16px;line-height:1.7">It’s been around {{months}} months since your upholstery clean, so I thought I’d get in touch and see how things are looking.</p>
+    <p style="font-size:16px;line-height:1.7">You’re a valued customer, so I wanted to check in. It’s been around {{months}} months since your upholstery clean, and I hope everything is looking lovely.</p>
     <p style="font-size:16px;line-height:1.7">If your sofa or chairs could do with a little freshen up, just reply to this email. I’d be happy to help.</p>
     {% elif kind == 'christmas' %}
     <div style="font-size:11px;font-weight:bold;letter-spacing:2px;color:#1b837d;text-transform:uppercase">A little Christmas wish</div>
@@ -25,6 +33,7 @@
     <p style="font-size:16px;line-height:1.7">Hi Alex,</p>
     <p style="font-size:16px;line-height:1.7">As Christmas approaches, I wanted to say thank you for choosing {{business_name}}. Your support means a great deal.</p>
     <p style="font-size:16px;line-height:1.7">I hope you have a peaceful Christmas and a happy New Year with the people who matter most to you.</p>
+    {% if include_reminder %}<p style="font-size:16px;line-height:1.7">As it’s been over {{months}} months since your carpet clean, please do get in touch if you’d like a freshen up in the new year. I’d be happy to help.</p>{% endif %}
     {% else %}
     <div style="font-size:11px;font-weight:bold;letter-spacing:2px;color:#1b837d;text-transform:uppercase">A little springtime wish</div>
     <h1 style="font-size:30px;line-height:1.2;letter-spacing:-.6px;margin:14px 0 20px;color:#153650">Wishing you a lovely Easter</h1>
@@ -33,8 +42,14 @@
     <p style="font-size:16px;line-height:1.7">I hope the season brings you some time to relax and enjoy the brighter days.</p>
     {% endif %}
     <p style="font-size:16px;line-height:1.7;margin-top:24px">Kind regards,<br><strong>{{signature}}</strong><br>{{business_name}}</p>
-    {% if kind in ('carpet','upholstery') %}<div style="background:#e9f6f3;border-radius:10px;padding:18px;margin:26px 0;color:#155b58"><strong>Need a quote?</strong><br><span style="font-size:14px;line-height:1.6">Simply reply to this email and tell me what you’d like cleaned.</span></div>{% endif %}
+    <div style="background:#edf5f7;border:1px solid #d5e5e9;border-radius:8px;padding:20px;margin:26px 0;color:#153650">
+      <strong style="font-size:16px">Get in touch</strong><br>
+      {% if phone %}<span style="display:block;margin-top:9px;font-size:15px">Call <a href="tel:{{dial}}" style="color:#0c625f;font-weight:bold;text-decoration:underline">{{phone}}</a></span>{% endif %}
+      {% if email %}<span style="display:block;margin-top:7px;font-size:15px">Email <a href="mailto:{{email}}" style="color:#0c625f;text-decoration:underline">{{email}}</a></span>{% endif %}
+      {% if website %}<span style="display:block;margin-top:7px;font-size:15px"><a href="{{website}}" style="color:#0c625f;font-weight:bold;text-decoration:underline">Visit our website</a></span>{% endif %}
+      {% if facebook or instagram %}<span style="display:block;margin-top:10px;font-size:14px">{% if facebook %}<a href="{{facebook}}" style="color:#0c625f;text-decoration:underline">Facebook</a>{% endif %}{% if facebook and instagram %} &nbsp;·&nbsp; {% endif %}{% if instagram %}<a href="{{instagram}}" style="color:#0c625f;text-decoration:underline">Instagram</a>{% endif %}</span>{% endif %}
+    </div>
   </td></tr>
-  <tr><td style="padding:22px 28px;background:#f6f8f9;color:#536d7b;font-size:13px;line-height:1.6">{{business_name}}<br><a href="{{website}}" style="color:#177c70;text-decoration:none">Visit our website</a></td></tr>
+  <tr><td style="padding:22px 28px;background:#f6f8f9;color:#536d7b;font-size:13px;line-height:1.6">{{business_name}}{% if website %}<br><a href="{{website}}" style="color:#177c70;text-decoration:underline">Visit our website</a>{% endif %}</td></tr>
 </table>
 </body></html>

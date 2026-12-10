@@ -9,6 +9,7 @@
     <label>Business<select name="brand"><option value="appolo" {% if brand == 'appolo' %}selected{% endif %}>Appolo Cleaning Services</option><option value="carpet-company" {% if brand == 'carpet-company' %}selected{% endif %}>The Carpet Cleaning Company</option></select></label>
     <label>Type of email<select name="kind"><option value="carpet" {% if kind == 'carpet' %}selected{% endif %}>Carpet cleaning reminder</option><option value="upholstery" {% if kind == 'upholstery' %}selected{% endif %}>Upholstery cleaning reminder</option><option value="christmas" {% if kind == 'christmas' %}selected{% endif %}>Christmas greeting</option><option value="easter" {% if kind == 'easter' %}selected{% endif %}>Easter greeting</option></select></label>
     <label>Time since the clean<select name="months">{% for n in ('3','6','12') %}<option value="{{n}}" {% if months == n %}selected{% endif %}>{{n}} months</option>{% endfor %}</select></label>
+    <label><input type="checkbox" name="include_reminder" value="yes" {% if include_reminder %}checked{% endif %}> Include an example reminder in the Christmas greeting</label>
     <button>Update preview</button>
   </form>
   <p><strong>Subject:</strong> {{subject}}</p>

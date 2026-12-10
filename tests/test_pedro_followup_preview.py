@@ -30,6 +30,14 @@ class FollowupPreviewTests(unittest.TestCase):
                 self.assertIn('Felix' if brand == 'appolo' else 'Paul', content)
         self.sender.assert_not_called()
 
+    def test_appolo_contact_links_and_personalised_christmas_preview(self):
+        with self.client.session_transaction() as session: session['workspace'] = 'pedro'
+        response = self.client.get('/customer-emails/follow-up-preview?kind=christmas&months=6&include_reminder=yes')
+        content = response.get_data(as_text=True)
+        for value in ('07936 838502', 'appolocleaningservices.co.uk', 'facebook.com', 'instagram.com', 'over 6 months'):
+            self.assertIn(value, content)
+        self.sender.assert_not_called()
+
     def test_unrecognised_choices_are_rejected(self):
         with self.client.session_transaction() as session: session['workspace'] = 'pedro'
         self.assertIn(self.client.get('/customer-emails/follow-up-preview?months=99').status_code, (400, 404))
