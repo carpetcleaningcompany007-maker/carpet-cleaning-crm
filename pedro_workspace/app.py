@@ -826,6 +826,42 @@ def create_app(test_config=None):
         return render_template('followup_email_preview.html', email=rendered, subject=subjects[kind],
                                kind=kind, brand=brand, months=months, include_reminder=include_reminder)
 
+    @app.get('/customer-emails/christmas-audience')
+    @login_required
+    def christmas_audience():
+        months = request.args.get('months', '6')
+        if months not in ('3', '6', '12'): abort(400)
+        today = datetime.now(ZoneInfo('Europe/London')).date()
+        m = today.month - 1 - int(months)
+        year, month = today.year + m // 12, m % 12 + 1
+        cutoff = today.replace(year=year, month=month, day=min(today.day, calendar.monthrange(year, month)[1]))
+        with connection() as db:
+            rows = db.execute("""SELECT c.id,c.name,c.email,c.status,
+                (SELECT MAX(b.appointment_date) FROM booking_requests b
+                 WHERE b.customer_id=c.id AND b.submitted_at IS NOT NULL AND b.appointment_date<=?) AS last_date
+                FROM customers c WHERE c.library_removed_at IS NULL ORDER BY c.name COLLATE NOCASE""", (today.isoformat(),)).fetchall()
+        seen, duplicates, no_email, completed, other = set(), 0, 0, [], []
+        # Completed records first, so a duplicate enquiry cannot mask a completed customer.
+        rows = sorted(rows, key=lambda r: r['last_date'] or '', reverse=True)
+        for row in sorted(rows, key=lambda r: r['status'] != 'Completed'):
+            email = (row['email'] or '').strip()
+            if not email or not re.fullmatch(r'[^\s@]+@[^\s@]+\.[^\s@]+', email):
+                no_email += 1
+                continue
+            key = email.casefold()
+            if key in seen:
+                duplicates += 1
+                continue
+            seen.add(key)
+            item = dict(row)
+            try: job_date = datetime.strptime(item['last_date'], '%Y-%m-%d').date() if item['last_date'] else None
+            except ValueError: job_date = None
+            item['last_date'] = job_date.strftime('%d %b %Y') if job_date else ''
+            item['older'] = bool(job_date and job_date < cutoff and item['status'] == 'Completed')
+            (completed if item['status'] == 'Completed' else other).append(item)
+        return render_template('christmas_audience.html', months=months, completed=completed, other=other,
+                               duplicates=duplicates, no_email=no_email)
+
     @app.get('/customer-emails/<kind>/preview')
     @login_required
     def example_customer_email(kind):

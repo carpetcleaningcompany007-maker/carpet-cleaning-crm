@@ -14,6 +14,9 @@
     <div style="width:64px;height:2px;background:#d8b45d;margin:15px auto"></div>
     <div style="font-size:14px;color:#e9f5ed">With warm wishes from {{business_name}}</div>
   </td></tr>
+  {% elif kind == 'easter' %}
+  <tr><td><img src="https://carpet-cleaning-crm.onrender.com/pedro/static/easter-card-spring.png" alt="A peaceful countryside garden in spring" width="620" style="display:block;width:100%;max-width:620px;height:auto;border:0"></td></tr>
+  <tr><td style="background:#334f3c;text-align:center;padding:30px 24px;color:#fff"><div style="font-size:12px;letter-spacing:3px;text-transform:uppercase;color:#e1d29f;font-weight:bold">Spring wishes</div><div style="font-family:Georgia,serif;font-size:32px;line-height:1.25;margin:12px 0">Wishing you a happy Easter</div><div style="font-size:14px;color:#edf2e9">With warm wishes from {{business_name}}</div></td></tr>
   {% endif %}
   <tr><td style="padding:32px 28px 8px">
     {% if kind == 'carpet' %}
@@ -34,7 +37,7 @@
     <p style="font-size:16px;line-height:1.7">Hi Alex,</p>
     <p style="font-size:16px;line-height:1.7">As Christmas approaches, I want to say thank you for choosing {{business_name}}. Your support means the world to us.</p>
     <p style="font-size:16px;line-height:1.7">I hope you have a wonderful Christmas and a very Happy New Year.</p>
-    {% if include_reminder %}<p style="font-size:16px;line-height:1.7">As it’s been over {{months}} months since your carpet clean, please do get in touch if you’d like a freshen up in the new year. I’d be happy to help.</p>{% endif %}
+    {% if include_reminder %}<p style="font-size:16px;line-height:1.7">As it’s been over {{months}} months since your carpet clean, please do get in touch if you’re thinking about a freshen up before or after Christmas. We’re here to help.</p>{% endif %}
     {% else %}
     <div style="font-size:11px;font-weight:bold;letter-spacing:2px;color:#1b837d;text-transform:uppercase">A little springtime wish</div>
     <h1 style="font-size:30px;line-height:1.2;letter-spacing:-.6px;margin:14px 0 20px;color:#153650">Wishing you a lovely Easter</h1>

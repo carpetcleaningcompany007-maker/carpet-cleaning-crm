@@ -9,9 +9,10 @@
     <label>Business<select name="brand"><option value="appolo" {% if brand == 'appolo' %}selected{% endif %}>Appolo Cleaning Services</option><option value="carpet-company" {% if brand == 'carpet-company' %}selected{% endif %}>The Carpet Cleaning Company</option></select></label>
     <label>Type of email<select name="kind"><option value="carpet" {% if kind == 'carpet' %}selected{% endif %}>Carpet cleaning reminder</option><option value="upholstery" {% if kind == 'upholstery' %}selected{% endif %}>Upholstery cleaning reminder</option><option value="christmas" {% if kind == 'christmas' %}selected{% endif %}>Christmas greeting</option><option value="easter" {% if kind == 'easter' %}selected{% endif %}>Easter greeting</option></select></label>
     <label>Time since the clean<select name="months">{% for n in ('3','6','12') %}<option value="{{n}}" {% if months == n %}selected{% endif %}>{{n}} months</option>{% endfor %}</select></label>
-    <label><input type="checkbox" name="include_reminder" value="yes" {% if include_reminder %}checked{% endif %}> Include an example reminder in the Christmas greeting</label>
+    <label><input type="checkbox" name="include_reminder" value="yes" {% if include_reminder %}checked{% endif %}> Show an example reminder in the Christmas greeting (sample only)</label>
     <button>Update preview</button>
   </form>
+  <p><a class="button" href="{{url_for('christmas_audience',months=months)}}">Review Christmas customer list</a></p>
   <p><strong>Subject:</strong> {{subject}}</p>
   <p class="note">Preview only. This new design and the seasonal greetings do not send or schedule messages. The existing per-customer reminder is separate.</p>
   <p><a href="{{url_for('customer_emails')}}">← Back to customer emails</a></p>

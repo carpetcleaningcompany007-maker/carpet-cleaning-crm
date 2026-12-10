@@ -46,6 +46,31 @@ class FollowupPreviewTests(unittest.TestCase):
         image_response.close()
         self.sender.assert_not_called()
 
+    def test_easter_art_and_audience_review_do_not_send(self):
+        import sqlite3
+        from contextlib import closing
+        with closing(sqlite3.connect(self.app.config['DATABASE'])) as db, db:
+            db.execute("INSERT INTO customers(name,email,status) VALUES ('Test Completed','person@example.org','Completed')")
+            customer_id = db.execute('SELECT last_insert_rowid()').fetchone()[0]
+            db.execute("INSERT INTO booking_requests(customer_id,token_hash,appointment_date,appointment_time,expires_at,submitted_at,created_at) VALUES (?, 'test-token', '2020-01-01', '10:00', 1, 1, 1)", (customer_id,))
+            db.execute("INSERT INTO customers(name,email,status) VALUES ('Duplicate','PERSON@example.org','Enquiry')")
+        self.assertEqual(self.client.get('/customer-emails/christmas-audience').status_code, 302)
+        with self.client.session_transaction() as session: session['workspace'] = 'pedro'
+        response = self.client.get('/customer-emails/christmas-audience?months=6')
+        content = response.get_data(as_text=True)
+        self.assertEqual(response.status_code, 200)
+        self.assertIn('Older than 6 months', content)
+        self.assertIn('check service', content)
+        self.assertIn('duplicate records', content)
+        self.assertNotIn('>Duplicate</a>', content)
+        self.assertEqual(self.client.get('/customer-emails/christmas-audience?months=7').status_code, 400)
+        content = self.client.get('/customer-emails/follow-up-preview?kind=easter').get_data(as_text=True)
+        self.assertIn('easter-card-spring.png', content)
+        image_response = self.client.get('/static/easter-card-spring.png')
+        self.assertEqual(image_response.status_code, 200)
+        image_response.close()
+        self.sender.assert_not_called()
+
     def test_unrecognised_choices_are_rejected(self):
         with self.client.session_transaction() as session: session['workspace'] = 'pedro'
         self.assertIn(self.client.get('/customer-emails/follow-up-preview?months=99').status_code, (400, 404))
