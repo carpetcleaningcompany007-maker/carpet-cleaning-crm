@@ -30,7 +30,7 @@ class WorkflowTest(unittest.TestCase):
                 if kind=='confirmation':
                     for content in ('booking-cleaning.webp','Your technician','Job details','Before I arrive','Satisfaction guaranteed','To be confirmed'):
                         self.assertIn(content,rendered)
-                    self.assertIn('appolo-skyline-logo.png',rendered)
+                    self.assertIn('/pedro/business-logo',rendered)
                     self.assertIn('href="https://www.appolocleaningservices.co.uk/" target="_blank"',rendered)
                     self.assertIn('Leave a Google review',rendered)
                     self.assertIn('placeid=ChIJgWvD9cPBdkgRebRavtxPFVs',rendered)

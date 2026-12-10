@@ -182,7 +182,10 @@ def register_documents(app, connection, login_required, send_message, email_html
             return Paragraph('<b>'+text+'</b>' if bold else text,style)
         def bold(value): return para(value,bold=True)
         number=('Q' if kind=='quote' else 'INV')+'-'+str(item['id']).zfill(4)
-        logo=Image(str(Path(__file__).parent/'static'/'appolo-skyline-logo.png'),width=23*mm,height=24.56*mm,mask='auto')
+        with connection() as brand_db:
+            brand_row=brand_db.execute('SELECT logo_data FROM workspace_brand WHERE id=1').fetchone()
+        logo_source=io.BytesIO(brand_row['logo_data']) if brand_row and brand_row['logo_data'] else str(Path(__file__).parent/'static'/'appolo-skyline-logo.png')
+        logo=Image(logo_source,width=23*mm,height=24.56*mm,kind='proportional',mask='auto')
         plain=[('VALIGN',(0,0),(-1,-1),'TOP'),('LEFTPADDING',(0,0),(-1,-1),0),('RIGHTPADDING',(0,0),(-1,-1),0)]
         story=[Table([[logo,para(label,heading)]],colWidths=[40*mm,150*mm],style=TableStyle(plain)),Spacer(1,7*mm)]
         customer=[bold('Bill to' if kind=='invoice' else 'Prepared for'),para(item['name']),para(item['address'])]
@@ -230,7 +233,7 @@ def register_documents(app, connection, login_required, send_message, email_html
         due=('<p style="margin:8px 0;color:#596579">Due '+esc(datetime.strptime(item['due_date'],'%Y-%m-%d').strftime('%d %B %Y'))+'</p>') if item['due_date'] else ''
         blocks=''.join('<p style="margin:0 0 18px;line-height:1.6">'+esc(part).replace('\n','<br>')+'</p>' for part in body.split('\n\n'))
         rows=''.join('<tr><td style="padding:12px 0;border-bottom:1px solid #d9dfe5">'+esc(line['description'])+'</td><td style="padding:12px 0;border-bottom:1px solid #d9dfe5;text-align:center">£'+format(line['total_pence']/100,'.2f')+'</td></tr>' for line in item['lines'])
-        logo='https://carpet-cleaning-crm.onrender.com/pedro/static/appolo-skyline-logo.png'
+        logo='https://carpet-cleaning-crm.onrender.com/pedro/business-logo'
         return f'''<!doctype html><html><body style="margin:0;background:#f2f3f4;font-family:Arial,sans-serif;color:#1c2d42;padding:20px 12px"><div style="max-width:600px;margin:auto;background:white;border-radius:8px;overflow:hidden"><div style="background:#ffffff;text-align:center;padding:18px 20px;border-bottom:1px solid #e5eaf0"><img src="{logo}" alt="{esc(business['business_name'])}" width="68" style="display:block;width:68px;max-width:68px;height:auto;margin:0 auto;border:0"></div><div style="padding:28px"><div style="text-align:center"><p style="margin:0;color:#556275;font-size:14px">{esc(business['business_name'])}</p><p style="margin:10px 0 0;font-size:30px;font-weight:bold">£{item['total_pence']/100:.2f} <span style="font-size:14px;font-weight:normal">GBP</span></p>{due}<p style="margin:8px 0 26px;color:#596579">Invoice #: {number}</p></div>{blocks}<p style="color:#596579;font-size:13px">Your invoice PDF is attached to this email.</p><table style="border-collapse:collapse;width:100%;font-size:14px"><tr style="border-bottom:1px solid #8c9bab"><th style="padding:10px 0;text-align:left">Description</th><th style="padding:10px 0;text-align:center">Amount</th></tr>{rows}<tr><td style="padding:14px 0;font-weight:bold">Total</td><td style="padding:14px 0;font-weight:bold;text-align:center">£{item['total_pence']/100:.2f}</td></tr></table></div></div></body></html>'''
 
     @app.get('/documents/<kind>/<int:document_id>/pdf')

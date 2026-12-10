@@ -4,7 +4,7 @@
 {% with messages=get_flashed_messages() %}{% for message in messages %}<p class="note" role="status">{{message}}</p>{% endfor %}{% endwith %}
 <div class="document-actions"><a class="button" href="{{url_for('income_receipt_pdf',payment_id=payment.id)}}" target="_blank" rel="noopener">Preview or download PDF</a><a class="button" href="{{url_for('income_receipt_email',payment_id=payment.id)}}">{{'View sent email' if payment.email_status else 'Preview email'}}</a><a href="{{url_for('performance_money')}}">Income &amp; expenses</a></div>
 <section class="panel document-paper">
- <div class="document-brand-row"><img class="document-logo" src="{{url_for('static',filename='appolo-skyline-logo.png')}}" alt="{{business.business_name}}"><h2>Payment receipt</h2></div>
+ <div class="document-brand-row"><img class="document-logo" src="{{url_for('workspace_logo')}}" alt="{{business.business_name}}"><h2>Payment receipt</h2></div>
  <div class="document-parties"><div><strong>Received from</strong><br>{{payment.payer}}</div><div class="document-business">{{business.business_name}}{% if business.address %}<br>{{business.address}}{% endif %}{% if business.phone %}<br>{{business.phone}}{% endif %}{% if business.business_email %}<br>{{business.business_email}}{% endif %}</div></div>
  <div class="payment-receipt-details"><div><span>Invoice</span><strong>INV-{{'%04d'|format(payment.invoice_id)}}</strong></div><div><span>Payment date</span><strong>{{payment.received_date|document_date}}</strong></div><div><span>Payment method</span><strong>{{payment.method or 'Not specified'}}</strong></div><div><span>Amount received</span><strong>£{{'%.2f'|format(payment.amount_pence/100)}}</strong></div></div>
  <p>Thank you for your payment.</p>

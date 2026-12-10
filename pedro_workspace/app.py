@@ -11,6 +11,7 @@ from functools import wraps
 from pathlib import Path
 from flask import Flask, abort, flash, jsonify, redirect, render_template, request, session, url_for, send_file
 from werkzeug.security import check_password_hash, generate_password_hash
+from PIL import Image as PillowImage, UnidentifiedImageError
 from .import_formspree import import_formspree
 from .import_whatconverts import import_leads
 from .performance_reports import build_reports
@@ -65,6 +66,8 @@ def create_app(test_config=None):
         CREATE TABLE IF NOT EXISTS login_attempts (address TEXT PRIMARY KEY,failures INTEGER NOT NULL,since REAL NOT NULL);
         CREATE TABLE IF NOT EXISTS business_settings (id INTEGER PRIMARY KEY CHECK(id=1),business_name TEXT NOT NULL DEFAULT 'Appolo Cleaning Services',owner_name TEXT NOT NULL DEFAULT 'Felix',phone TEXT NOT NULL DEFAULT '',business_email TEXT NOT NULL DEFAULT '',copy_email TEXT NOT NULL DEFAULT '',website TEXT NOT NULL DEFAULT '',review_url TEXT NOT NULL DEFAULT '');
         INSERT OR IGNORE INTO business_settings(id) VALUES(1);
+        CREATE TABLE IF NOT EXISTS workspace_brand (id INTEGER PRIMARY KEY CHECK(id=1), logo_data BLOB, logo_mime TEXT NOT NULL DEFAULT '');
+        INSERT OR IGNORE INTO workspace_brand(id) VALUES(1);
         CREATE TABLE IF NOT EXISTS enquiry_text_settings (id INTEGER PRIMARY KEY CHECK(id=1), phone TEXT NOT NULL DEFAULT '', message TEXT NOT NULL DEFAULT '');
         INSERT OR IGNORE INTO enquiry_text_settings(id) VALUES(1);
         CREATE TABLE IF NOT EXISTS prospect_preferences (id INTEGER PRIMARY KEY CHECK(id=1), area TEXT NOT NULL DEFAULT 'Oxfordshire', frequency TEXT NOT NULL DEFAULT 'weekly', search_limit INTEGER NOT NULL DEFAULT 10, email_limit INTEGER NOT NULL DEFAULT 5, business_types TEXT NOT NULL DEFAULT 'Hotels, pubs, offices, care homes', search_reviews INTEGER NOT NULL DEFAULT 1, search_cqc INTEGER NOT NULL DEFAULT 1);
@@ -740,7 +743,7 @@ def create_app(test_config=None):
                 safe=re.sub(r'(https?://[^\s<]+)',r'<a href="\1">\1</a>',safe)
                 parts.append(f'<p style="line-height:1.6">{safe}</p>')
         brand=html.escape(business['business_name'])
-        logo='https://carpet-cleaning-crm.onrender.com/pedro/static/appolo-skyline-logo.png'
+        logo='https://carpet-cleaning-crm.onrender.com/pedro/business-logo'
         return '<!doctype html><html><body style="margin:0;background:#eef6ff;padding:20px;font-family:Arial,sans-serif;color:#1d2c44"><div style="max-width:620px;margin:auto;background:white;border-radius:14px;overflow:hidden"><header style="text-align:center;background:#0b2d54;padding:18px"><img src="'+logo+'" alt="'+brand+'" style="width:125px;max-width:100%;height:auto"></header><main style="padding:24px">'+''.join(parts)+'</main></div></body></html>'
 
     def form_email_body(customer,business,appointment,link):
@@ -789,10 +792,11 @@ def create_app(test_config=None):
         name = 'Appolo Cleaning Services' if brand == 'appolo' else 'The Carpet Cleaning Company'
         signature = 'Felix' if brand == 'appolo' else 'Paul'
         website = 'https://www.appolocleaningservices.co.uk/' if brand == 'appolo' else 'https://www.thecarpetcleaningcrew.co.uk/'
+        logo = url_for('workspace_logo', _external=True, _scheme='https') if brand == 'appolo' else 'https://carpet-cleaning-crm.onrender.com/static/site/email-logo.png'
         subjects = {'carpet': 'A little refresh for your carpets?', 'upholstery': 'Time to freshen up your upholstery?',
                     'christmas': 'Wishing you a wonderful Christmas', 'easter': 'Wishing you a lovely Easter'}
         rendered = render_template('followup_email_design.html', kind=kind, business_name=name,
-                                   signature=signature, website=website, months=months)
+                                   signature=signature, website=website, months=months, logo=logo)
         return render_template('followup_email_preview.html', email=rendered, subject=subjects[kind],
                                kind=kind, brand=brand, months=months)
 
@@ -1106,6 +1110,38 @@ def create_app(test_config=None):
         settings['message'] = settings['message'] or ENQUIRY_TEXT_DEFAULT
         preview = settings['message'].replace('{name}', 'Alex').replace('{phone}', settings['phone'])
         return render_template('enquiry_text_settings.html', settings=settings, preview=preview)
+
+    @app.get('/business-logo')
+    def workspace_logo():
+        # Logo images are public so email clients can display them; no customer data is served here.
+        with connection() as db:
+            row = db.execute('SELECT logo_data,logo_mime FROM workspace_brand WHERE id=1').fetchone()
+        if row['logo_data']:
+            return send_file(io.BytesIO(row['logo_data']), mimetype=row['logo_mime'], max_age=0)
+        return send_file(ROOT / 'static' / 'appolo-skyline-logo.png', mimetype='image/png', max_age=0)
+
+    @app.post('/business-settings/logo')
+    @login_required
+    def save_business_logo():
+        upload = request.files.get('logo')
+        data = upload.read(1500001) if upload and upload.filename else b''
+        if not data or len(data) > 1500000:
+            flash('Choose a PNG, JPEG or WebP logo under 1.5 MB. No changes were saved.')
+            return redirect(url_for('business_settings')+'#business-logo')
+        try:
+            with PillowImage.open(io.BytesIO(data)) as img:
+                formats = {'PNG':'image/png', 'JPEG':'image/jpeg', 'WEBP':'image/webp'}
+                mime = formats.get(img.format)
+                if not mime or img.width * img.height > 16000000 or getattr(img,'n_frames',1) != 1:
+                    raise ValueError('Unsupported image')
+                img.verify()
+        except (UnidentifiedImageError, ValueError, OSError, PillowImage.DecompressionBombError):
+            flash('That file is not a supported logo image. Please use a PNG, JPEG or WebP.')
+            return redirect(url_for('business_settings')+'#business-logo')
+        with connection() as db:
+            db.execute('UPDATE workspace_brand SET logo_data=?,logo_mime=? WHERE id=1',(data,mime))
+        flash('Business logo saved. New previews and documents use this logo.')
+        return redirect(url_for('business_settings')+'#business-logo')
 
     @app.route('/business-settings',methods=['GET','POST'])
     @login_required

@@ -1,0 +1,10 @@
+<section class="panel" id="business-logo">
+  <h2>Business logo</h2>
+  <p>Your logo appears in this workspace, customer email designs and new quotes and invoices. Logo images are public so email recipients can see them.</p>
+  <img src="{{url_for('workspace_logo')}}" alt="{{business.business_name}} logo" class="customer-logo">
+  <form action="{{url_for('save_business_logo')}}" method="post" enctype="multipart/form-data" class="customer-form">
+    <input type="hidden" name="csrf" value="{{csrf_token}}">
+    <label>Choose a logo <span>PNG, JPEG or WebP, up to 1.5 MB</span><input type="file" name="logo" accept="image/png,image/jpeg,image/webp" required></label>
+    <button>Save business logo</button>
+  </form>
+</section>
