@@ -1,0 +1,29 @@
+{% extends 'base.html' %}
+{% block title %}Enquiry texts{% endblock %}
+{% block content %}
+<section class="panel enquiry-intro">
+  <span class="enquiry-eyebrow">WEBSITE ENQUIRIES</span>
+  <h2>A friendly first reply</h2>
+  <p>Prepare the text customers will receive after they request a quote. It asks for photos and close-ups of any problem areas.</p>
+  <div class="enquiry-status"><strong>Automatic sending is off</strong><br>Hiago’s mobile number still needs to be verified with ClickSend. The five-minute sending connection is not active yet. No messages will be sent from this page.</div>
+</section>
+{% with messages = get_flashed_messages() %}{% for message in messages %}<p class="note">{{message}}</p>{% endfor %}{% endwith %}
+<div class="enquiry-layout">
+  <section class="panel">
+    <h2>Message settings</h2>
+    <p>Planned timing: five minutes after an enquiry is received. Website enquiries may take a few minutes to reach the CRM.</p>
+    <form method="post" class="customer-form enquiry-form">
+      <input type="hidden" name="csrf" value="{{csrf_token}}">
+      <label>Hiago’s mobile number <span>Not yet verified with ClickSend</span><input type="tel" name="phone" maxlength="40" value="{{settings.phone}}" required></label>
+      <label>First message <span>Keep {name} and {phone}; they will be replaced with the customer’s name and Hiago’s number.</span><textarea name="message" rows="13" maxlength="3000" required>{{settings.message}}</textarea></label>
+      <button type="submit">Save message</button>
+    </form>
+  </section>
+  <section class="panel">
+    <h2>Message preview</h2>
+    <p>An example using the name Alex. Save any changes to refresh the preview.</p>
+    <div class="enquiry-preview">{{preview}}</div>
+    <p>Replies sent to Hiago’s own mobile number will arrive on his phone. They will not automatically appear in the CRM.</p>
+  </section>
+</div>
+{% endblock %}

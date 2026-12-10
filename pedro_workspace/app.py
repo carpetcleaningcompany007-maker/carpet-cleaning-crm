@@ -21,8 +21,14 @@ NAVIGATION = (
     ('dashboard', 'Dashboard'), ('customers', 'Customer library'), ('jobs', 'Jobs'),
     ('performance', 'Performance'), ('performance_planner', 'Profit planner'), ('prospect_search', 'Business growth'),
     ('review_card', 'Google review QR'), ('customer_emails', 'Customer emails'), ('documents', 'Quotes & invoices'), ('performance_money', 'Income & expenses'),
-    ('receipts', 'Add a receipt'), ('business_settings', 'Business settings'),
+    ('receipts', 'Add a receipt'), ('enquiry_text_settings', 'Enquiry texts'), ('business_settings', 'Business settings'),
 )
+
+ENQUIRY_TEXT_DEFAULT = ("Hi {name}, thank you for your enquiry. I've received your details. "
+    "If you haven't already, would you mind sending over some photos of what you'd like cleaning, please? "
+    "If there are any problem areas, I'd be very grateful if you could include some close-up photos too.\n\n"
+    "You can send them by text or WhatsApp to {phone}. Once I've had a look, I'll be back in touch shortly.\n\n"
+    "Kind regards,\nHiago\nAppolo Cleaning Services")
 
 def whatconverts_details(raw):
     """Extract useful form answers without changing the saved original export."""
@@ -59,6 +65,8 @@ def create_app(test_config=None):
         CREATE TABLE IF NOT EXISTS login_attempts (address TEXT PRIMARY KEY,failures INTEGER NOT NULL,since REAL NOT NULL);
         CREATE TABLE IF NOT EXISTS business_settings (id INTEGER PRIMARY KEY CHECK(id=1),business_name TEXT NOT NULL DEFAULT 'Appolo Cleaning Services',owner_name TEXT NOT NULL DEFAULT 'Felix',phone TEXT NOT NULL DEFAULT '',business_email TEXT NOT NULL DEFAULT '',copy_email TEXT NOT NULL DEFAULT '',website TEXT NOT NULL DEFAULT '',review_url TEXT NOT NULL DEFAULT '');
         INSERT OR IGNORE INTO business_settings(id) VALUES(1);
+        CREATE TABLE IF NOT EXISTS enquiry_text_settings (id INTEGER PRIMARY KEY CHECK(id=1), phone TEXT NOT NULL DEFAULT '', message TEXT NOT NULL DEFAULT '');
+        INSERT OR IGNORE INTO enquiry_text_settings(id) VALUES(1);
         CREATE TABLE IF NOT EXISTS prospect_preferences (id INTEGER PRIMARY KEY CHECK(id=1), area TEXT NOT NULL DEFAULT 'Oxfordshire', frequency TEXT NOT NULL DEFAULT 'weekly', search_limit INTEGER NOT NULL DEFAULT 10, email_limit INTEGER NOT NULL DEFAULT 5, business_types TEXT NOT NULL DEFAULT 'Hotels, pubs, offices, care homes', search_reviews INTEGER NOT NULL DEFAULT 1, search_cqc INTEGER NOT NULL DEFAULT 1);
         INSERT OR IGNORE INTO prospect_preferences(id) VALUES(1);
         CREATE TABLE IF NOT EXISTS workspace_migrations (name TEXT PRIMARY KEY);
@@ -241,7 +249,7 @@ def create_app(test_config=None):
             abort(400)
         valid = [key for key, _ in NAVIGATION]
         if not isinstance(order, list) or any(not isinstance(key, str) for key in order) or len(set(order)) != len(order): abort(400)
-        for new_entry in ('performance_money','customer_emails','performance_planner'):
+        for new_entry in ('performance_money','customer_emails','performance_planner','enquiry_text_settings'):
             if new_entry not in order: order.append(new_entry)
         if set(order) != set(valid): abort(400)
         with connection() as db:
@@ -1050,6 +1058,26 @@ def create_app(test_config=None):
             time.sleep(30)
     if not app.testing and os.environ.get('DISABLE_PEDRO_WORKER','').lower() not in ('1','true','yes'):
         threading.Thread(target=run_messages,name='pedro-message-worker',daemon=True).start()
+
+    @app.route('/enquiry-texts', methods=['GET','POST'])
+    @login_required
+    def enquiry_text_settings():
+        if request.method == 'POST':
+            phone = request.form.get('phone', '').strip()[:40]
+            message = request.form.get('message', '').strip()[:3000]
+            if not phone or not message or '{name}' not in message or '{phone}' not in message:
+                flash('Enter the phone number and message, keeping both {name} and {phone} in the message.')
+            else:
+                with connection() as db:
+                    db.execute('UPDATE enquiry_text_settings SET phone=?,message=? WHERE id=1', (phone, message))
+                flash('Your enquiry text has been saved. Automatic sending is still off.')
+                return redirect(url_for('enquiry_text_settings'))
+        with connection() as db:
+            settings = dict(db.execute('SELECT phone,message FROM enquiry_text_settings WHERE id=1').fetchone())
+        settings['phone'] = settings['phone'] or '07936 838502'
+        settings['message'] = settings['message'] or ENQUIRY_TEXT_DEFAULT
+        preview = settings['message'].replace('{name}', 'Alex').replace('{phone}', settings['phone'])
+        return render_template('enquiry_text_settings.html', settings=settings, preview=preview)
 
     @app.route('/business-settings',methods=['GET','POST'])
     @login_required
