@@ -27,6 +27,8 @@ class EnquiryTextSettingsTests(unittest.TestCase):
             session['csrf'] = 'csrf-test'
         page = self.client.get('/enquiry-texts').get_data(as_text=True)
         self.assertIn('Automatic sending is off', page)
+        self.assertIn('role="switch" disabled', page)
+        self.assertIn('The switch cannot be turned on yet', page)
         self.assertIn('07936 838502', page)
         self.assertIn('Hiago', page)
         self.assertIn('close-up photos', page)

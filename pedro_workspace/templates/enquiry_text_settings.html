@@ -5,6 +5,11 @@
   <span class="enquiry-eyebrow">WEBSITE ENQUIRIES</span>
   <h2>A friendly first reply</h2>
   <p>Prepare the text customers will receive after they request a quote. It asks for photos and close-ups of any problem areas.</p>
+  <div class="enquiry-switch-row">
+    <div><strong>Automatic enquiry texts</strong><br><span>Off — switch available once setup is complete</span></div>
+    <label class="enquiry-switch" for="automatic-enquiry-texts"><input id="automatic-enquiry-texts" type="checkbox" role="switch" disabled aria-describedby="enquiry-switch-help"><span class="enquiry-switch-track" aria-hidden="true"></span><span class="enquiry-switch-label">Off</span></label>
+  </div>
+  <p id="enquiry-switch-help" class="enquiry-switch-help">The switch cannot be turned on yet. Verify Felix’s number and finish and test the connection first.</p>
   <div class="enquiry-status"><strong>Automatic sending is off</strong><br>Felix’s mobile number still needs to be verified with ClickSend. The automatic sending connection is not active yet, so these timing settings are not being applied. No messages will be sent from this page.</div>
 </section>
 {% with messages = get_flashed_messages() %}{% for message in messages %}<p class="note">{{message}}</p>{% endfor %}{% endwith %}
