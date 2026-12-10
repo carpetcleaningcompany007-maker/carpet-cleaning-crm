@@ -2,6 +2,12 @@
 {% block title %}Customer emails{% endblock %}
 {% block content %}
 <section class="panel">
+  <h2>Stay in touch</h2>
+  <p>Preview a thoughtful reminder for a carpet or upholstery clean, or a seasonal greeting for Christmas or Easter. Choose the business and reminder interval in the preview.</p>
+  <p>These new designs are examples only. They are not connected to automatic sending or customer records.</p>
+  <a class="button" href="{{url_for('followup_email_preview')}}">View email designs</a>
+</section>
+<section class="panel">
   <h2>Booking confirmation</h2>
   <p>See the email customers receive with their appointment details and advice on preparing for the clean.</p>
   <a class="button" href="{{url_for('example_customer_email',kind='confirmation')}}">Preview booking confirmation</a>

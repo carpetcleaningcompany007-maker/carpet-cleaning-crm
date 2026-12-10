@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>
+<body style="margin:0;padding:24px 12px;background:#edf2f4;font-family:Arial,Helvetica,sans-serif;color:#19364b">
+<table role="presentation" cellpadding="0" cellspacing="0" style="width:100%;max-width:620px;margin:0 auto;background:#fff;border-radius:14px;overflow:hidden">
+  <tr><td style="background:#0b304c;padding:24px 28px;color:#fff">
+    <div style="font-size:11px;letter-spacing:2px;color:#a7d8d3;font-weight:bold;text-transform:uppercase">A note from</div>
+    <div style="font-size:22px;font-weight:bold;line-height:1.3;margin-top:6px">{{business_name}}</div>
+  </td></tr>
+  <tr><td><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td style="height:6px;background:#38a89b;width:46%"></td><td style="height:6px;background:#e9b955;width:30%"></td><td style="height:6px;background:#e58d79;width:24%"></td></tr></table></td></tr>
+  <tr><td style="padding:24px 28px 0"><div style="padding:21px 22px;border-radius:12px;background:#e6f5f1;color:#1b6964;font-size:13px;letter-spacing:1px;font-weight:bold;text-transform:uppercase">{% if kind == 'christmas' %}A little festive cheer ✨{% elif kind == 'easter' %}A little springtime cheer ✿{% else %}A little care goes a long way ✨{% endif %}</div></td></tr>
+  <tr><td style="padding:32px 28px 8px">
+    {% if kind == 'carpet' %}
+    <div style="font-size:11px;font-weight:bold;letter-spacing:2px;color:#1b837d;text-transform:uppercase">A fresher feel underfoot</div>
+    <h1 style="font-size:30px;line-height:1.2;letter-spacing:-.6px;margin:14px 0 20px;color:#153650">Ready for a little refresh?</h1>
+    <p style="font-size:16px;line-height:1.7">Hi Alex,</p>
+    <p style="font-size:16px;line-height:1.7">It’s been around {{months}} months since your carpet clean, so I thought I’d check in and see how everything is looking.</p>
+    <p style="font-size:16px;line-height:1.7">If your carpets could do with a freshen up, I’d be happy to help. Just reply to this email and let me know what you have in mind.</p>
+    {% elif kind == 'upholstery' %}
+    <div style="font-size:11px;font-weight:bold;letter-spacing:2px;color:#1b837d;text-transform:uppercase">A little care for your home</div>
+    <h1 style="font-size:30px;line-height:1.2;letter-spacing:-.6px;margin:14px 0 20px;color:#153650">Give your upholstery a refresh</h1>
+    <p style="font-size:16px;line-height:1.7">Hi Alex,</p>
+    <p style="font-size:16px;line-height:1.7">It’s been around {{months}} months since your upholstery clean, so I thought I’d get in touch and see how things are looking.</p>
+    <p style="font-size:16px;line-height:1.7">If your sofa or chairs could do with a little freshen up, just reply to this email. I’d be happy to help.</p>
+    {% elif kind == 'christmas' %}
+    <div style="font-size:11px;font-weight:bold;letter-spacing:2px;color:#1b837d;text-transform:uppercase">A little Christmas wish</div>
+    <h1 style="font-size:30px;line-height:1.2;letter-spacing:-.6px;margin:14px 0 20px;color:#153650">Wishing you a lovely Christmas</h1>
+    <p style="font-size:16px;line-height:1.7">Hi Alex,</p>
+    <p style="font-size:16px;line-height:1.7">As Christmas approaches, I wanted to say thank you for choosing {{business_name}}. Your support means a great deal.</p>
+    <p style="font-size:16px;line-height:1.7">I hope you have a peaceful Christmas and a happy New Year with the people who matter most to you.</p>
+    {% else %}
+    <div style="font-size:11px;font-weight:bold;letter-spacing:2px;color:#1b837d;text-transform:uppercase">A little springtime wish</div>
+    <h1 style="font-size:30px;line-height:1.2;letter-spacing:-.6px;margin:14px 0 20px;color:#153650">Wishing you a lovely Easter</h1>
+    <p style="font-size:16px;line-height:1.7">Hi Alex,</p>
+    <p style="font-size:16px;line-height:1.7">Just a little note to wish you a happy Easter and a lovely spring. Thank you for choosing {{business_name}}.</p>
+    <p style="font-size:16px;line-height:1.7">I hope the season brings you some time to relax and enjoy the brighter days.</p>
+    {% endif %}
+    <p style="font-size:16px;line-height:1.7;margin-top:24px">Kind regards,<br><strong>{{signature}}</strong><br>{{business_name}}</p>
+    {% if kind in ('carpet','upholstery') %}<div style="background:#e9f6f3;border-radius:10px;padding:18px;margin:26px 0;color:#155b58"><strong>Need a quote?</strong><br><span style="font-size:14px;line-height:1.6">Simply reply to this email and tell me what you’d like cleaned.</span></div>{% endif %}
+  </td></tr>
+  <tr><td style="padding:22px 28px;background:#f6f8f9;color:#536d7b;font-size:13px;line-height:1.6">{{business_name}}<br><a href="{{website}}" style="color:#177c70;text-decoration:none">Visit our website</a></td></tr>
+</table>
+</body></html>

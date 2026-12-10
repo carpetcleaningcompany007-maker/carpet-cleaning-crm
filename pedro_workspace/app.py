@@ -213,7 +213,7 @@ def create_app(test_config=None):
     @app.after_request
     def headers(response):
         response.headers.update({'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','X-Frame-Options':'DENY','Referrer-Policy':'same-origin','Content-Security-Policy':"default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'"})
-        if request.endpoint in ('document_email','preview_review','preview_confirmation','preview_form_email','example_customer_email'):
+        if request.endpoint in ('document_email','preview_review','preview_confirmation','preview_form_email','example_customer_email','followup_email_preview'):
             # The email preview is sandboxed in srcdoc and must render the inline
             # styles that email clients use; scripts remain restricted to self.
             response.headers['Content-Security-Policy'] = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'"
@@ -777,6 +777,24 @@ def create_app(test_config=None):
     @login_required
     def customer_emails():
         return render_template('customer_emails.html')
+
+    @app.get('/customer-emails/follow-up-preview')
+    @login_required
+    def followup_email_preview():
+        kind = request.args.get('kind', 'carpet')
+        brand = request.args.get('brand', 'appolo')
+        months = request.args.get('months', '6')
+        if kind not in ('carpet', 'upholstery', 'christmas', 'easter') or brand not in ('appolo', 'carpet-company') or months not in ('3', '6', '12'):
+            abort(400)
+        name = 'Appolo Cleaning Services' if brand == 'appolo' else 'The Carpet Cleaning Company'
+        signature = 'Felix' if brand == 'appolo' else 'Paul'
+        website = 'https://www.appolocleaningservices.co.uk/' if brand == 'appolo' else 'https://www.thecarpetcleaningcrew.co.uk/'
+        subjects = {'carpet': 'A little refresh for your carpets?', 'upholstery': 'Time to freshen up your upholstery?',
+                    'christmas': 'Wishing you a wonderful Christmas', 'easter': 'Wishing you a lovely Easter'}
+        rendered = render_template('followup_email_design.html', kind=kind, business_name=name,
+                                   signature=signature, website=website, months=months)
+        return render_template('followup_email_preview.html', email=rendered, subject=subjects[kind],
+                               kind=kind, brand=brand, months=months)
 
     @app.get('/customer-emails/<kind>/preview')
     @login_required

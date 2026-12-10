@@ -1,0 +1,20 @@
+{% extends 'base.html' %}
+{% block title %}Stay-in-touch emails{% endblock %}
+{% block content %}
+<section class="panel">
+  <p class="eyebrow">DESIGN PREVIEW · NO EMAIL WILL BE SENT</p>
+  <h2>A little message, thoughtfully sent</h2>
+  <p>Choose a business, a message and a reminder interval to see how the email could look for a sample customer.</p>
+  <form method="get" class="customer-form">
+    <label>Business<select name="brand"><option value="appolo" {% if brand == 'appolo' %}selected{% endif %}>Appolo Cleaning Services</option><option value="carpet-company" {% if brand == 'carpet-company' %}selected{% endif %}>The Carpet Cleaning Company</option></select></label>
+    <label>Type of email<select name="kind"><option value="carpet" {% if kind == 'carpet' %}selected{% endif %}>Carpet cleaning reminder</option><option value="upholstery" {% if kind == 'upholstery' %}selected{% endif %}>Upholstery cleaning reminder</option><option value="christmas" {% if kind == 'christmas' %}selected{% endif %}>Christmas greeting</option><option value="easter" {% if kind == 'easter' %}selected{% endif %}>Easter greeting</option></select></label>
+    <label>Time since the clean<select name="months">{% for n in ('3','6','12') %}<option value="{{n}}" {% if months == n %}selected{% endif %}>{{n}} months</option>{% endfor %}</select></label>
+    <button>Update preview</button>
+  </form>
+  <p><strong>Subject:</strong> {{subject}}</p>
+  <p class="note">Preview only. This new design and the seasonal greetings do not send or schedule messages. The existing per-customer reminder is separate.</p>
+  <p><a href="{{url_for('customer_emails')}}">← Back to customer emails</a></p>
+</section>
+<section class="panel email-render-panel"><iframe class="email-message-frame" title="Stay-in-touch email design" sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox" srcdoc="{{email}}"></iframe></section>
+<script src="{{url_for('static',filename='email-preview.js',v=1)}}" defer></script>
+{% endblock %}
