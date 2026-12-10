@@ -49,3 +49,20 @@ class EnquiryTextSettingsTests(unittest.TestCase):
         self.assertIn('keeping both', result.get_data(as_text=True))
         with closing(sqlite3.connect(self.path)) as db:
             self.assertEqual(db.execute('SELECT message FROM enquiry_text_settings').fetchone()[0], '')
+
+    def test_timing_can_be_saved_and_invalid_window_is_rejected(self):
+        with self.client.session_transaction() as session:
+            session['workspace'] = 'pedro'
+            session['csrf'] = 'csrf-test'
+        form = {'csrf': 'csrf-test', 'phone': '07936 838502', 'message': 'Hi {name}, text {phone}. Felix',
+                'delay_minutes': '15', 'send_from': '09:00', 'send_until': '19:30'}
+        self.assertEqual(self.client.post('/enquiry-texts', data=form).status_code, 302)
+        with closing(sqlite3.connect(self.path)) as db:
+            self.assertEqual(db.execute('SELECT delay_minutes,send_from,send_until FROM enquiry_text_settings').fetchone(), (15, '09:00', '19:30'))
+        page = self.client.get('/enquiry-texts').get_data(as_text=True)
+        self.assertIn('Automatic sending is off', page)
+        self.assertIn('timing settings are not being applied', page)
+        form.update(send_from='21:00', send_until='08:00')
+        self.assertIn('No changes were saved', self.client.post('/enquiry-texts', data=form).get_data(as_text=True))
+        with closing(sqlite3.connect(self.path)) as db:
+            self.assertEqual(db.execute('SELECT delay_minutes,send_from,send_until FROM enquiry_text_settings').fetchone(), (15, '09:00', '19:30'))

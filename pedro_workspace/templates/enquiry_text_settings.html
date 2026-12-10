@@ -5,16 +5,22 @@
   <span class="enquiry-eyebrow">WEBSITE ENQUIRIES</span>
   <h2>A friendly first reply</h2>
   <p>Prepare the text customers will receive after they request a quote. It asks for photos and close-ups of any problem areas.</p>
-  <div class="enquiry-status"><strong>Automatic sending is off</strong><br>Hiago’s mobile number still needs to be verified with ClickSend. The five-minute sending connection is not active yet. No messages will be sent from this page.</div>
+  <div class="enquiry-status"><strong>Automatic sending is off</strong><br>Felix’s mobile number still needs to be verified with ClickSend. The automatic sending connection is not active yet, so these timing settings are not being applied. No messages will be sent from this page.</div>
 </section>
 {% with messages = get_flashed_messages() %}{% for message in messages %}<p class="note">{{message}}</p>{% endfor %}{% endwith %}
 <div class="enquiry-layout">
   <section class="panel">
     <h2>Message settings</h2>
-    <p>Planned timing: five minutes after an enquiry is received. Website enquiries may take a few minutes to reach the CRM.</p>
+    <p>Choose the timing for the future automatic reply. Website enquiries may take a few minutes to reach the CRM.</p>
     <form method="post" class="customer-form enquiry-form">
       <input type="hidden" name="csrf" value="{{csrf_token}}">
       <label>Hiago’s mobile number <span>Not yet verified with ClickSend</span><input type="tel" name="phone" maxlength="40" value="{{settings.phone}}" required></label>
+      <label>Wait after an enquiry arrives
+        <select name="delay_minutes">{% for minutes in (5, 10, 15, 20) %}<option value="{{minutes}}" {% if settings.delay_minutes == minutes %}selected{% endif %}>{{minutes}} minutes</option>{% endfor %}</select>
+      </label>
+      <label>Start sending from <span>UK local time</span><input type="time" name="send_from" value="{{settings.send_from}}" required></label>
+      <label>Stop sending at <span>UK local time</span><input type="time" name="send_until" value="{{settings.send_until}}" required></label>
+      <p>Planned behaviour: enquiries arriving outside these hours will wait until the next sending window. These controls will take effect only when the automatic connection is finished and switched on.</p>
       <label>First message <span>Keep {name} and {phone}; they will be replaced with the customer’s name and Hiago’s number.</span><textarea name="message" rows="13" maxlength="3000" required>{{settings.message}}</textarea></label>
       <button type="submit">Save message</button>
     </form>

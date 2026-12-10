@@ -83,6 +83,9 @@ def create_app(test_config=None):
         CREATE TABLE IF NOT EXISTS message_queue (id INTEGER PRIMARY KEY,booking_id INTEGER NOT NULL,kind TEXT NOT NULL, due_at INTEGER NOT NULL,status TEXT NOT NULL DEFAULT 'pending',error TEXT NOT NULL DEFAULT '', UNIQUE(booking_id,kind));''')
         db.execute("CREATE TABLE IF NOT EXISTS standalone_review_queue (id INTEGER PRIMARY KEY, customer_id INTEGER NOT NULL, trigger_date TEXT NOT NULL, due_at INTEGER NOT NULL, status TEXT NOT NULL DEFAULT 'pending', error TEXT NOT NULL DEFAULT '', UNIQUE(customer_id,trigger_date))")
         snapshot_cols={r[1] for r in db.execute('PRAGMA table_info(ads_performance_snapshot)')}
+        text_cols = {r[1] for r in db.execute('PRAGMA table_info(enquiry_text_settings)')}
+        for field, definition in [('delay_minutes', 'INTEGER NOT NULL DEFAULT 5'), ('send_from', "TEXT NOT NULL DEFAULT '08:00'"), ('send_until', "TEXT NOT NULL DEFAULT '20:00'")]:
+            if field not in text_cols: db.execute(f'ALTER TABLE enquiry_text_settings ADD COLUMN {field} {definition}')
         if 'account_spend_pence' not in snapshot_cols: db.execute('ALTER TABLE ads_performance_snapshot ADD COLUMN account_spend_pence INTEGER')
         cols = {r[1] for r in db.execute('PRAGMA table_info(customers)')}
         if 'status' not in cols: db.execute("ALTER TABLE customers ADD COLUMN status TEXT NOT NULL DEFAULT 'Enquiry'")
@@ -1065,15 +1068,22 @@ def create_app(test_config=None):
         if request.method == 'POST':
             phone = request.form.get('phone', '').strip()[:40]
             message = request.form.get('message', '').strip()[:3000]
+            delay = request.form.get('delay_minutes', '5')
+            send_from = request.form.get('send_from', '08:00')
+            send_until = request.form.get('send_until', '20:00')
             if not phone or not message or '{name}' not in message or '{phone}' not in message:
                 flash('Enter the phone number and message, keeping both {name} and {phone} in the message.')
+            elif (delay not in ('5', '10', '15', '20') or
+                  not re.fullmatch(r'(?:[01]\d|2[0-3]):[0-5]\d', send_from) or
+                  not re.fullmatch(r'(?:[01]\d|2[0-3]):[0-5]\d', send_until) or send_from >= send_until):
+                flash('Choose a valid delay and a start time earlier than the stop time. No changes were saved.')
             else:
                 with connection() as db:
-                    db.execute('UPDATE enquiry_text_settings SET phone=?,message=? WHERE id=1', (phone, message))
-                flash('Your enquiry text has been saved. Automatic sending is still off.')
+                    db.execute('UPDATE enquiry_text_settings SET phone=?,message=?,delay_minutes=?,send_from=?,send_until=? WHERE id=1', (phone, message, int(delay), send_from, send_until))
+                flash('Your enquiry text and timing have been saved. Automatic sending is still off.')
                 return redirect(url_for('enquiry_text_settings'))
         with connection() as db:
-            settings = dict(db.execute('SELECT phone,message FROM enquiry_text_settings WHERE id=1').fetchone())
+            settings = dict(db.execute('SELECT phone,message,delay_minutes,send_from,send_until FROM enquiry_text_settings WHERE id=1').fetchone())
         settings['phone'] = settings['phone'] or '07936 838502'
         settings['message'] = settings['message'] or ENQUIRY_TEXT_DEFAULT
         preview = settings['message'].replace('{name}', 'Alex').replace('{phone}', settings['phone'])
