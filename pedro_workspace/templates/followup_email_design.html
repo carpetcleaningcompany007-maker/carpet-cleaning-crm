@@ -32,8 +32,8 @@
     <div style="font-size:11px;font-weight:bold;letter-spacing:2px;color:#1b837d;text-transform:uppercase">A little Christmas wish</div>
     <h1 style="font-size:30px;line-height:1.2;letter-spacing:-.6px;margin:14px 0 20px;color:#153650">Wishing you a lovely Christmas</h1>
     <p style="font-size:16px;line-height:1.7">Hi Alex,</p>
-    <p style="font-size:16px;line-height:1.7">As Christmas approaches, I wanted to say thank you for choosing {{business_name}}. Your support means a great deal.</p>
-    <p style="font-size:16px;line-height:1.7">I hope you have a peaceful Christmas and a happy New Year with the people who matter most to you.</p>
+    <p style="font-size:16px;line-height:1.7">As Christmas approaches, I want to say thank you for choosing {{business_name}}. Your support means the world to us.</p>
+    <p style="font-size:16px;line-height:1.7">I hope you have a wonderful Christmas and a very Happy New Year.</p>
     {% if include_reminder %}<p style="font-size:16px;line-height:1.7">As it’s been over {{months}} months since your carpet clean, please do get in touch if you’d like a freshen up in the new year. I’d be happy to help.</p>{% endif %}
     {% else %}
     <div style="font-size:11px;font-weight:bold;letter-spacing:2px;color:#1b837d;text-transform:uppercase">A little springtime wish</div>
@@ -42,7 +42,7 @@
     <p style="font-size:16px;line-height:1.7">Just a little note to wish you a happy Easter and a lovely spring. Thank you for choosing {{business_name}}.</p>
     <p style="font-size:16px;line-height:1.7">I hope the season brings you some time to relax and enjoy the brighter days.</p>
     {% endif %}
-    <p style="font-size:16px;line-height:1.7;margin-top:24px">Kind regards,<br><strong>{{signature}}</strong><br>{{business_name}}</p>
+    <p style="font-size:16px;line-height:1.7;margin-top:24px">Kind regards,<br><strong>{{signature}}</strong>{% if kind != 'christmas' %}<br>{{business_name}}{% endif %}</p>
     <div style="background:#edf5f7;border:1px solid #d5e5e9;border-radius:8px;padding:20px;margin:26px 0;color:#153650">
       <strong style="font-size:16px">Get in touch</strong><br>
       {% if phone %}<span style="display:block;margin-top:9px;font-size:15px">Call <a href="tel:{{dial}}" style="color:#0c625f;font-weight:bold;text-decoration:underline">{{phone}}</a></span>{% endif %}

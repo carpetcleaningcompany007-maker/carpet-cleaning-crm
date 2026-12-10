@@ -37,6 +37,9 @@ class FollowupPreviewTests(unittest.TestCase):
         content = response.get_data(as_text=True)
         for value in ('07936 838502', 'appolocleaningservices.co.uk', 'facebook.com', 'instagram.com', 'over 6 months'):
             self.assertIn(value, content)
+        self.assertIn('Your support means the world to us.', content)
+        self.assertIn('a wonderful Christmas and a very Happy New Year', content)
+        self.assertNotIn('the people who matter most', content)
         self.assertIn('christmas-card-village.png', content)
         image_response = self.client.get('/static/christmas-card-village.png')
         self.assertEqual(image_response.status_code, 200)
