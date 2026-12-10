@@ -16,10 +16,23 @@
       <span class="login-label">WELCOME BACK</span><h2>Sign in</h2><p>Use your private administrator details to open the CRM.</p>
       {% if login_error %}<div class="notice">{{ login_error }}</div>{% endif %}
       <label>Username<input name="username" placeholder="Your username" autocomplete="username" autofocus required></label>
-      <label>Password<input name="password" type="password" placeholder="Your password" autocomplete="current-password" required></label>
+      <label for="login-password">Password</label>
+      <div style="position:relative;margin-bottom:17px">
+        <input id="login-password" name="password" type="password" placeholder="Your password" autocomplete="current-password" required style="width:100%;padding-right:78px">
+        <button type="button" id="toggle-login-password" aria-controls="login-password" aria-pressed="false" style="position:absolute;right:8px;top:7px;width:auto!important;min-height:40px!important;margin:0!important;padding:0 10px;background:transparent!important;box-shadow:none!important;color:#1f5fbf!important">Show</button>
+      </div>
       <button class="btn primary" type="submit">Open my workspace</button>
       <p class="modern-login-security">Secure, encrypted sign-in</p>
     </form>
   </div>
 </section>
+<script>
+  document.getElementById('toggle-login-password').addEventListener('click', function () {
+    const input = document.getElementById('login-password');
+    const showing = input.type === 'password';
+    input.type = showing ? 'text' : 'password';
+    this.textContent = showing ? 'Hide' : 'Show';
+    this.setAttribute('aria-pressed', String(showing));
+  });
+</script>
 {% endblock %}
