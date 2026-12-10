@@ -37,6 +37,10 @@ class FollowupPreviewTests(unittest.TestCase):
         content = response.get_data(as_text=True)
         for value in ('07936 838502', 'appolocleaningservices.co.uk', 'facebook.com', 'instagram.com', 'over 6 months'):
             self.assertIn(value, content)
+        self.assertIn('christmas-card-village.png', content)
+        image_response = self.client.get('/static/christmas-card-village.png')
+        self.assertEqual(image_response.status_code, 200)
+        image_response.close()
         self.sender.assert_not_called()
 
     def test_unrecognised_choices_are_rejected(self):
