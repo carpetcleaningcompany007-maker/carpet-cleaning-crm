@@ -28,6 +28,7 @@ class FollowupPreviewTests(unittest.TestCase):
                 content = response.get_data(as_text=True)
                 self.assertIn('Preview only', content)
                 self.assertIn('Felix' if brand == 'appolo' else 'Paul', content)
+                self.assertIn('<a class="selected" href="/customer-emails">Customer emails</a>', content)
         self.sender.assert_not_called()
 
     def test_appolo_contact_links_and_personalised_christmas_preview(self):

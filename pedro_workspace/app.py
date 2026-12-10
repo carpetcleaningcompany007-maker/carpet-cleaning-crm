@@ -245,7 +245,18 @@ def create_app(test_config=None):
         if 'performance_planner' not in order and 'performance' in order:
             order.insert(order.index('performance') + 1, 'performance_planner')
         order.extend(key for key in labels if key not in order)
-        return {'csrf_token':session.get('csrf',''), 'nav_page':request.endpoint, 'business':business, 'navigation':[(key, labels[key]) for key in order]}
+        nav_page = request.endpoint
+        if nav_page not in labels:
+            path = request.path
+            for prefix, parent in (('/customer-emails/', 'customer_emails'), ('/customers/', 'customers'),
+                                   ('/documents/', 'documents'), ('/performance/money', 'performance_money'),
+                                   ('/performance/planner', 'performance_planner'), ('/performance/', 'performance'),
+                                   ('/receipts/', 'receipts'), ('/income/', 'performance_money'),
+                                   ('/review-card/', 'review_card'), ('/prospect-search/', 'prospect_search')):
+                if path.startswith(prefix):
+                    nav_page = parent
+                    break
+        return {'csrf_token':session.get('csrf',''), 'nav_page':nav_page, 'business':business, 'navigation':[(key, labels[key]) for key in order]}
 
     @app.post('/navigation/order')
     @login_required
