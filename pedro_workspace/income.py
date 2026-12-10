@@ -139,7 +139,10 @@ def register_income(app, connection, login_required, send_message, email_html):
         def p(value,style=body,bold=False):
             value=escape(str(value or '')).replace('\n','<br/>')
             return Paragraph('<b>'+value+'</b>' if bold else value,style)
-        logo=Image(str(Path(__file__).parent/'static'/'appolo-skyline-logo.png'),width=23*mm,height=24.56*mm,mask='auto')
+        with connection() as brand_db:
+            brand_row=brand_db.execute('SELECT logo_data FROM workspace_brand WHERE id=1').fetchone()
+        logo_source=io.BytesIO(brand_row['logo_data']) if brand_row and brand_row['logo_data'] else str(Path(__file__).parent/'static'/'appolo-skyline-logo.png')
+        logo=Image(logo_source,width=23*mm,height=24.56*mm,kind='proportional',mask='auto')
         plain=TableStyle([('VALIGN',(0,0),(-1,-1),'TOP'),('LEFTPADDING',(0,0),(-1,-1),0),('RIGHTPADDING',(0,0),(-1,-1),0)])
         number='INV-%04d'%payment['invoice_id']
         story=[Table([[logo,p('Payment receipt',title)]],colWidths=[40*mm,150*mm],style=plain),Spacer(1,10*mm),
