@@ -2828,7 +2828,7 @@ def manual_customer_message_request():
     return has_request_context() and request.method == 'POST' and bool(session.get('logged_in'))
 
 
-def _raw_send_clicksend_env_sms(to_phone, body, customer=None, category="Website Enquiry", allow_gateway_fallback=True):
+def _raw_send_clicksend_env_sms(to_phone, body, customer=None, category="Website Enquiry", allow_gateway_fallback=True, sender_override=None):
     if customer is not None and (CUSTOMER_SMS_SENDING_PAUSED or
             (AUTOMATED_CUSTOMER_MESSAGES_PAUSED and not manual_customer_message_request())):
         return False, "Customer text sending requires a manual Send action. No SMS was sent."
@@ -2838,12 +2838,12 @@ def _raw_send_clicksend_env_sms(to_phone, body, customer=None, category="Website
         return False, "This customer has opted out of SMS. Nothing sent."
     username = os.environ.get("CLICKSEND_USERNAME", "").strip()
     api_key = os.environ.get("CLICKSEND_API_KEY", "").strip()
-    from_name = clicksend_reply_number(username, api_key) or os.environ.get("CLICKSEND_FROM_NAME", "").strip()
+    from_name = normalize_phone(sender_override) if sender_override else (clicksend_reply_number(username, api_key) or os.environ.get("CLICKSEND_FROM_NAME", "").strip())
     phone = normalize_phone(to_phone)
     if not phone:
         return False, "No recipient mobile number was supplied."
     if not username or not api_key:
-        if not allow_gateway_fallback:
+        if not allow_gateway_fallback or sender_override:
             return False, "Text connection is not configured. Nothing sent. Check ClickSend in Settings."
         return send_sms_gateway(phone, body, customer=customer, message_category=category)
     length_error = sms_length_error(body)
@@ -11436,6 +11436,20 @@ def send_contact_form():
     else:
         message = send_standalone_contact_form_message(form_link, form_values["name"])
     if request.method == "POST":
+        if request.form.get("prepare_copy") == "1":
+            draft_id = run("""INSERT INTO intake_submissions
+                (name, phone, email, customer_id, status, source, follow_up_status, update_form_status)
+                VALUES (?,?,?,?,?,?,?,?)""", (form_values["name"], form_values["phone"], form_values["email"],
+                row_value(selected_customer, "id"), "Draft form link", "Customer details form",
+                "Not sent", "Link prepared for copying; not sent by the CRM"))
+            form_link = intake_update_short_url(draft_id)
+            greeting = f"Hi {form_values['name']}," if form_values["name"] else "Hello,"
+            copy_message = (f"{greeting}\n\nPlease could you complete this short form so we can arrange your cleaning and prepare for your visit?\n\n"
+                            f"{form_link}\n\nMany thanks,\nPaul\nThe Carpet Cleaning Company")
+            return render_template("send_contact_form.html", form_link=form_link, message=message,
+                copy_message=copy_message, app_settings=s, form_values=form_values,
+                customer_form_sending_paused=CUSTOMER_FORM_SENDING_PAUSED, sent_confirmation=False,
+                action_type="form", customers=q("SELECT id, first_name, last_name, email, phone FROM customers ORDER BY first_name, last_name"))
         if action_type == "form" and CUSTOMER_FORM_SENDING_PAUSED:
             flash("Customer form sending is paused. No form link was sent.")
             return redirect(url_for("send_contact_form", **{k: v for k, v in form_values.items() if clean_str(v)}))
@@ -11534,7 +11548,8 @@ def send_contact_form():
                 (row_value(selected_customer, "id"), "Email", subject, message_for_email))
         if send_sms:
             message_for_sms = review_sms_message if action_type == "review" else message
-            ok, msg = send_clicksend_env_sms(sms_to, message_for_sms, customer=selected_customer, category="Review Request" if action_type == "review" else "Customer Form")
+            sms_options = {"sender_override": "07802563213"} if action_type != "review" else {}
+            ok, msg = send_clicksend_env_sms(sms_to, message_for_sms, customer=selected_customer, category="Review Request" if action_type == "review" else "Customer Form", **sms_options)
             if ok:
                 send_owner_customer_message_copy("sms", sms_to, "Google review request" if action_type == "review" else "Customer details form", message_for_sms, customer=selected_customer, context="Quick-send customer SMS")
             results.append(("SMS", ok, msg))
@@ -12914,7 +12929,7 @@ def customer_send_contact_form(customer_id):
         sent_any = sent_any or ok
 
     if send_sms:
-        ok, msg = send_clicksend_env_sms(sms_to, sms_message, customer=customer, category="Customer Form")
+        ok, msg = send_clicksend_env_sms(sms_to, sms_message, customer=customer, category="Customer Form", sender_override="07802563213")
         if ok:
             send_owner_customer_message_copy("sms", sms_to, "Customer details form", sms_message, customer=customer, context="Customer form link SMS")
         results.append(("SMS", ok, msg))
@@ -20034,13 +20049,16 @@ def booking_form():
         customer = q("SELECT * FROM customers WHERE id=?", (customer_id,), one=True)
         if not customer:
             return "This customer link is no longer available.", 404
+    initial_name = customer_name(customer) if customer else clean_str(row_get(lead, "name"))
+    first_name, last_name = split_customer_name(initial_name)
     values = {
-        "name": customer_name(customer) if customer else clean_str(row_get(lead, "name")),
+        "name": initial_name, "first_name": first_name, "last_name": last_name,
         "phone": clean_str(row_get(customer, "phone")) or clean_str(row_get(lead, "phone")),
         "email": clean_str(row_get(customer, "email")) or clean_str(row_get(lead, "email")),
         "full_address": clean_str(row_get(customer, "address")) or clean_str(row_get(lead, "full_address")),
         "what3words": clean_str(row_get(lead, "what3words")),
-        "access_info": "",
+        "town": "", "postcode": clean_str(row_get(customer, "postcode")) or clean_str(row_get(lead, "postcode")),
+        "access_info": "", "stain_details": "", "preferred_date": "", "preferred_time": "",
     }
     required_contacts = {key: not bool(values[key]) for key in ("phone", "email")}
     saved_contacts = {key: values[key] for key in ("phone", "email")}
@@ -20050,6 +20068,8 @@ def booking_form():
             return "Please use the personal link Paul sent you.", 400
         # The signed link alone determines customer/job linkage.
         values = {key: clean_str(request.form.get(key)) for key in values}
+        if "first_name" in request.form or "last_name" in request.form:
+            values["name"] = " ".join(filter(None, (values["first_name"], values["last_name"])))
         if any(required_contacts[key] and not values[key] for key in required_contacts):
             error = "Please add your telephone number and email address where missing."
         elif values["email"] and not is_valid_email(values["email"]):
@@ -20060,21 +20080,26 @@ def booking_form():
             name = values["name"] or (customer_name(customer) if customer else row_get(lead, "name"))
             phone = values["phone"] or saved_contacts["phone"]
             email = values["email"] or saved_contacts["email"]
-            address = values["full_address"] or row_get(customer, "address") or row_get(lead, "full_address")
+            address_parts = [values["full_address"] or clean_str(row_get(customer, "address")) or clean_str(row_get(lead, "full_address"))]
+            for part in (values["town"], values["postcode"]):
+                if part and part.casefold() not in " ".join(address_parts).casefold():
+                    address_parts.append(part)
+            address = ", ".join(filter(None, address_parts)) or row_get(customer, "address") or row_get(lead, "full_address")
             words = values["what3words"] or row_get(lead, "what3words")
-            note = values["access_info"]
+            note = "\n".join(filter(None, (values["access_info"], ("Stains or problem areas: " + values["stain_details"]) if values["stain_details"] else "")))
             privacy = "Privacy acknowledgement: accepted by customer on submission."
             notes = "\n".join(part for part in [row_get(lead, "additional_notes"), note, privacy] if part)
             if lead:
                 lead_id = lead["id"]
-                run("""UPDATE intake_submissions SET name=?,phone=?,email=?,full_address=?,what3words=?,additional_notes=?,
+                run("""UPDATE intake_submissions SET name=?,phone=?,email=?,full_address=?,postcode=?,what3words=?,additional_notes=?,preferred_date=?,preferred_time=?,
+                       status=CASE WHEN status='Draft form link' THEN 'Waiting for review' ELSE status END,
                        update_form_status='Customer sent updated details',updated_at=datetime('now') WHERE id=?""",
-                    (name, phone, email, address, words, notes, lead_id))
+                    (name, phone, email, address, values["postcode"] or row_get(lead, "postcode"), words, notes, values["preferred_date"] or row_get(lead, "preferred_date"), values["preferred_time"] or row_get(lead, "preferred_time"), lead_id))
             else:
                 lead_id = run("""INSERT INTO intake_submissions(customer_id,name,phone,email,full_address,postcode,what3words,
-                              additional_notes,source,status,update_form_status) VALUES (?,?,?,?,?,?,?,?,?,?,?)""",
-                    (customer_id,name,phone,email,address,row_get(customer,"postcode"),
-                     words,notes,"Customer contact form","Waiting for review","Customer sent updated details"))
+                              additional_notes,preferred_date,preferred_time,source,status,update_form_status) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                    (customer_id,name,phone,email,address,values["postcode"] or row_get(customer,"postcode"),
+                     words,notes,values["preferred_date"],values["preferred_time"],"Customer contact form","Waiting for review","Customer sent updated details"))
             if customer:
                 for field in ("phone", "email"):
                     if values[field] and values[field] != clean_str(row_get(customer, field)):
@@ -20084,6 +20109,8 @@ def booking_form():
                     run("UPDATE customers SET first_name=?,last_name=? WHERE id=?", (first,last,customer_id))
                 if values["full_address"]:
                     run("UPDATE customers SET address=? WHERE id=?", (address,customer_id))
+                if values["postcode"]:
+                    run("UPDATE customers SET postcode=? WHERE id=?", (values["postcode"],customer_id))
                 if note:
                     run("UPDATE customers SET notes=COALESCE(notes,'') || ? WHERE id=?", ("\nCustomer access details: " + note,customer_id))
                 if lead and row_get(lead,"job_id") and note:
@@ -20899,7 +20926,7 @@ def intake_request_missing_details(lead_id):
             send_owner_customer_message_copy("email", email_to, subject, message, html_body=email_html, customer=customer, context="Missing details update form")
         results.append(("Email", ok, msg))
     if sms_to and channel in ("sms", "both") and not is_customer_sms_opted_out(customer):
-        ok, msg = send_clicksend_env_sms(sms_to, message, customer=customer, category="Customer Form Update")
+        ok, msg = send_clicksend_env_sms(sms_to, message, customer=customer, category="Customer Form Update", sender_override="07802563213")
         if ok:
             send_owner_customer_message_copy("sms", sms_to, "Customer update form", message, customer=customer, context="Missing details update form")
         results.append(("SMS", ok, msg))

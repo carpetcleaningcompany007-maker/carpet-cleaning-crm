@@ -4,7 +4,7 @@
 <style>
 .details-simple{box-sizing:border-box;max-width:680px;margin:24px auto;background:#fff;color:#18334b;border:1px solid #dedfd9;border-radius:22px;overflow:hidden;box-shadow:0 14px 42px #16334b12;font:16px/1.5 system-ui,sans-serif}
 .details-simple *{box-sizing:border-box}
-.details-simple .details-header{padding:26px 32px 24px;background:#f8f5ed;border-top:5px solid #0c344b;border-bottom:1px solid #e6dfcf;text-align:center}.details-simple .details-logo{display:block;width:152px;height:152px;object-fit:contain;margin:-12px auto 0}.details-simple .details-header::after{content:"";display:block;width:44px;height:3px;background:#c5a352;margin:20px auto 0}
+.details-simple .details-header{padding:26px 32px 24px;background:#eef6fb;border-top:5px solid #1267a5;border-bottom:1px solid #d3e5ef;text-align:center}.details-simple .details-logo{display:block;width:152px;height:152px;object-fit:contain;margin:-12px auto 0}.details-simple .details-header::after{content:"";display:block;width:44px;height:3px;background:#1596b8;margin:20px auto 0}
 .details-simple .details-brand{margin:0 0 18px;color:#e9cd91!important;font-size:12px!important;font-weight:650!important;letter-spacing:.07em;text-transform:uppercase}
 .details-simple h1{font:500 34px/1.15 Georgia,serif!important;letter-spacing:-.6px;margin:0 0 10px!important;color:#0c344b!important;-webkit-text-fill-color:#0c344b!important}
 .details-simple .details-intro{margin:0 auto;color:#526675!important;font-size:15px!important;line-height:1.6;max-width:440px}
@@ -32,7 +32,7 @@
 {% if complete %}
 <h1>Thank you</h1></header><p class="details-thanks">Your details have been saved. They’ll help us prepare for your visit.</p>
 {% else %}
-<h1>Your cleaning visit</h1><p class="details-intro">A few details to help us find you and arrive prepared.</p></header>
+<h1>Let’s get you booked in</h1><p class="details-intro">Please fill in this form so we can arrange your cleaning and prepare for your visit.</p></header>
 {% if appointment_date %}
 <section class="appointment" aria-label="Appointment details">
 <p class="appointment-title">Your appointment</p>
@@ -44,12 +44,19 @@
 <form method="post">
 <input type="hidden" name="details_token" value="{{ details_token }}">
 <input type="hidden" name="update_token" value="{{ update_token }}">
-<div class="field"><label for="customer-name">Your name</label><input id="customer-name" name="name" autocomplete="name" value="{{ values.name }}" maxlength="200"></div>
+<div class="field field-contact"><label for="first-name">First name</label><input id="first-name" name="first_name" autocomplete="given-name" value="{{ values.first_name }}" maxlength="100"></div>
+<div class="field field-contact"><label for="last-name">Surname</label><input id="last-name" name="last_name" autocomplete="family-name" value="{{ values.last_name }}" maxlength="100"></div>
 <div class="field field-contact"><label for="telephone">Telephone</label><input id="telephone" name="phone" type="tel" autocomplete="tel" value="{{ values.phone }}" maxlength="80" {% if required_contacts.phone %}required{% endif %}></div>
 <div class="field field-contact"><label for="email">Email</label><input id="email" name="email" type="email" autocomplete="email" value="{{ values.email }}" maxlength="254" {% if required_contacts.email %}required{% endif %}></div>
-<div class="field"><label for="property-address">Property address</label><textarea id="property-address" name="full_address" autocomplete="street-address" rows="3" maxlength="2000">{{ values.full_address }}</textarea></div>
+<div class="field field-contact"><label for="preferred-date">Preferred date</label><input id="preferred-date" name="preferred_date" type="date" value="{{ values.preferred_date }}"></div>
+<div class="field field-contact"><label for="preferred-time">Preferred time</label><input id="preferred-time" name="preferred_time" type="time" value="{{ values.preferred_time }}"></div>
+<div class="field"><small>We’ll confirm your appointment date and time with you.</small></div>
+<div class="field"><label for="property-address">House number or name and street</label><textarea id="property-address" name="full_address" autocomplete="street-address" rows="2" maxlength="2000">{{ values.full_address }}</textarea></div>
+<div class="field field-contact"><label for="town">Town or village</label><input id="town" name="town" autocomplete="address-level2" value="{{ values.town }}" maxlength="200"></div>
+<div class="field field-contact"><label for="postcode">Postcode</label><input id="postcode" name="postcode" autocomplete="postal-code" value="{{ values.postcode }}" maxlength="30"></div>
 <div class="field"><label for="location">what3words location (optional)</label><input id="location" name="what3words" value="{{ values.what3words }}" placeholder="///three.words.here" maxlength="200" autocapitalize="none"></div>
 <div class="field"><label for="access-notes">Anything else we should know? (optional)</label><small id="access-help">For example: parking, access, gates, pets or anything that will help on the day.</small><textarea id="access-notes" name="access_info" rows="3" maxlength="5000" aria-describedby="access-help">{{ values.access_info }}</textarea></div>
+<div class="field"><label for="stains">Are there any stains or problem areas we should know about? (optional)</label><small id="stains-help">Please tell us about any stains, marks or areas that need particular attention.</small><textarea id="stains" name="stain_details" rows="3" maxlength="5000" aria-describedby="stains-help">{{ values.stain_details }}</textarea></div>
 <label class="privacy"><input type="checkbox" name="privacy_acknowledgement" value="1" required><span>I understand these details will be used to arrange my cleaning.</span></label>
 {% if can_submit %}<button type="submit">Send details</button>{% else %}<p class="preview-note">This is a preview. Please use the personal link Paul sent you to send your details.</p><button type="submit" disabled>Send details</button>{% endif %}
 </form>

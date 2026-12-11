@@ -21,7 +21,8 @@ class SimpleCustomerDetailsTests(unittest.TestCase):
         self.assertEqual(response.status_code,200)
         soup=BeautifulSoup(response.data,'html.parser')
         fields=[x.get('name') for x in soup.select('form input:not([type=hidden]):not([type=checkbox]),form textarea')]
-        self.assertEqual(fields,['name','phone','email','full_address','what3words','access_info'])
+        self.assertEqual(fields,['first_name','last_name','phone','email','preferred_date','preferred_time','full_address','town','postcode','what3words','access_info','stain_details'])
+        self.assertEqual(soup.select_one('[name=preferred_time]').get('value'), '')
         self.assertIsNone(soup.select_one('[name=what3words]').get('required'))
         self.assertEqual(len(soup.select('button[type=submit]')),1)
         self.assertIn('width=device-width',soup.select_one('meta[name=viewport]')['content'])
@@ -50,6 +51,20 @@ class SimpleCustomerDetailsTests(unittest.TestCase):
         self.assertIn('Private note',c['notes']); self.assertIn('Side gate',c['notes'])
         job=self.mod.q('SELECT * FROM jobs WHERE id=?',(self.job,),one=True)
         self.assertIn('Existing job note',job['notes']); self.assertIn('Side gate',job['notes'])
+
+    @mock.patch('app.send_contact_form_owner_alerts')
+    def test_booking_fields_are_saved_to_the_linked_enquiry(self, alert):
+        token=self.mod.signed_intake_update_token(self.lead)
+        data={'first_name':'Alice','last_name':'Brown','full_address':'3 New Road','town':'Ludlow','postcode':'SY8 1AA',
+              'preferred_date':'2026-12-21','preferred_time':'10:15','stain_details':'Tea stain by the sofa',
+              'access_info':'Use side gate','privacy_acknowledgement':'1'}
+        response=self.client.post('/booking-form?update_token='+token,data=data)
+        self.assertEqual(response.status_code,200)
+        lead=self.mod.q('SELECT * FROM intake_submissions WHERE id=?',(self.lead,),one=True)
+        self.assertEqual((lead['name'],lead['full_address'],lead['postcode']),('Alice Brown','3 New Road, Ludlow, SY8 1AA','SY8 1AA'))
+        self.assertEqual((lead['preferred_date'],lead['preferred_time']),('2026-12-21','10:15'))
+        self.assertIn('Tea stain by the sofa',lead['additional_notes'])
+        self.assertIn('Use side gate',lead['additional_notes'])
 
     def test_unsigned_and_invalid_links_cannot_read_or_update(self):
         before=self.mod.db().total_changes

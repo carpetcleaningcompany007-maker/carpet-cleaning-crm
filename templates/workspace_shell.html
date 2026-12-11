@@ -23,6 +23,7 @@
       <nav aria-label="Main navigation">
         <a href="{{ url_for('dashboard') }}" class="active" aria-current="page">{{ icon('today') }}<span>Today</span></a>
         <a href="{{ url_for('intake_forms') }}">{{ icon('inbox') }}<span>Enquiries</span>{% if intake_needs_contact %}<span class="count">{{ intake_needs_contact }}</span>{% endif %}</a>
+        <a href="{{ url_for('send_contact_form') }}">{{ icon('quote') }}<span>Send form</span></a>
         <a href="{{ url_for('customers') }}">{{ icon('users') }}<span>Customers</span></a>
         <a href="{{ url_for('quotes') }}">{{ icon('quote') }}<span>Quotes</span>{% if dashboard_metrics.quotes_to_send %}<span class="count">{{ dashboard_metrics.quotes_to_send }}</span>{% endif %}</a>
         <a href="{{ url_for('jobs') }}">{{ icon('jobs') }}<span>Jobs</span></a>
@@ -38,7 +39,7 @@
         <a href="{{ url_for('reminders_library') }}">Reminders</a><a href="{{ url_for('workflow') }}">Workflow</a>
         <a href="{{ url_for('business_goals') }}">Business goals</a><a href="{{ url_for('receipts') }}">Receipts & purchases</a>
         <a href="{{ url_for('expenses') }}">Expenses</a><a href="{{ url_for('social_studio') }}">Social Post Studio</a>
-        <a href="{{ url_for('send_contact_form') }}">Send customer form</a><a href="{{ url_for('send_contact_form',action_type='review') }}">Send review request</a>
+        <a href="{{ url_for('send_contact_form',action_type='review') }}">Send review request</a>
         <a href="/simple">Switch to simple mode</a>
       </div></details>
       <div class="sidebar-bottom"><div class="connection"><span></span> Your business workspace</div><a class="profile" href="{{ url_for('settings_page') }}"><span class="avatar">PN</span><span><strong>Paul Nicholas</strong><small>Business owner</small></span>{{ icon('chevrons') }}</a></div>

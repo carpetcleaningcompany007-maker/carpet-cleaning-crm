@@ -639,7 +639,8 @@ class WebsiteFormTests(unittest.TestCase):
             self.assertEqual(redirect_response.status_code, 302, short_url + redirect_response.get_data(as_text=True))
             form_response = client.get(redirect_response.headers["Location"])
         page = form_response.get_data(as_text=True)
-        self.assertIn("Short Link Customer", page)
+        self.assertIn('value="Short"', page)
+        self.assertIn('value="Link Customer"', page)
         self.assertIn("short@example.com", page)
 
     def test_customer_details_form_has_only_basic_fields(self):
@@ -647,7 +648,7 @@ class WebsiteFormTests(unittest.TestCase):
             response = client.get("/booking-form")
         self.assertEqual(response.status_code, 200)
         page = response.get_data(as_text=True)
-        for name in ("name", "phone", "email", "full_address", "what3words", "access_info"):
+        for name in ("first_name", "last_name", "phone", "email", "preferred_date", "preferred_time", "full_address", "town", "postcode", "what3words", "access_info", "stain_details"):
             self.assertIn(f'name="{name}"', page)
         for name in ("photos", "agreed_quote_price", "marketing_consent"):
             self.assertNotIn(f'name="{name}"', page)

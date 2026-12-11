@@ -1,4 +1,6 @@
 import os
+import json
+from urllib.parse import urlsplit
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -59,6 +61,45 @@ class CustomerFormPreviewTests(unittest.TestCase):
             session.clear()
         response = self.client.post(f'/customers/{self.customer}/send-contact-form',data={'preview':'1'})
         self.assertEqual(response.status_code,302)
+
+    def test_quick_send_form_uses_verified_mobile_sender(self):
+        with patch.object(self.mod, 'CUSTOMER_FORM_SENDING_PAUSED', False), patch.object(self.mod, 'send_clicksend_env_sms', return_value=(True, 'Sent')) as sms, patch.object(self.mod, 'send_owner_customer_message_copy'):
+            response = self.client.post('/send-contact-form', data={'name':'Test', 'phone':'07700900123', 'send_sms':'1'})
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(sms.call_args.kwargs['sender_override'], '07802563213')
+        self.assertEqual(sms.call_args.kwargs['category'], 'Customer Form')
+
+    def test_prepare_copy_creates_working_private_link_without_sending(self):
+        with patch.object(self.mod, 'send_clicksend_env_sms') as sms, patch.object(self.mod, 'send_env_email') as email:
+            response = self.client.post('/send-contact-form', data={'name':'Test Person', 'prepare_copy':'1'})
+        self.assertEqual(response.status_code, 200)
+        sms.assert_not_called(); email.assert_not_called()
+        from bs4 import BeautifulSoup
+        soup = BeautifulSoup(response.data, 'html.parser')
+        message = soup.select_one('#copyFormMessage').text
+        link = next(line for line in message.splitlines() if '/u/' in line)
+        self.assertIn('Hi Test Person', message)
+        self.assertEqual(self.client.get(urlsplit(link).path).status_code, 302)
+        lead = self.mod.q("SELECT * FROM intake_submissions ORDER BY id DESC LIMIT 1", one=True)
+        self.assertEqual(lead['update_form_status'], 'Link prepared for copying; not sent by the CRM')
+        link_response = self.client.get(urlsplit(link).path)
+        with patch.object(self.mod, 'send_contact_form_owner_alerts'):
+            submission = self.client.post(link_response.headers['Location'], data={
+                'first_name':'Test','last_name':'Person','phone':'07700900123',
+                'email':'test@example.invalid','privacy_acknowledgement':'1'})
+        self.assertEqual(submission.status_code, 200)
+        lead = self.mod.q('SELECT * FROM intake_submissions WHERE id=?', (lead['id'],), one=True)
+        self.assertEqual(lead['status'], 'Waiting for review')
+        self.assertEqual(lead['update_form_status'], 'Customer sent updated details')
+
+    def test_clicksend_override_is_sent_to_provider_without_changing_default(self):
+        reply = json.dumps({'response_code':'SUCCESS','data':{'messages':[{'message_id':'test-id','status':'SUCCESS'}]}})
+        with patch.dict(os.environ, {'CLICKSEND_USERNAME':'test', 'CLICKSEND_API_KEY':'test'}), patch.object(self.mod, 'http_post_basic_json', return_value=reply) as post, patch.object(self.mod, 'log_sms_event'), patch.object(self.mod, 'clicksend_reply_number', return_value='+447000000001'):
+            ok, _ = self.mod._raw_send_clicksend_env_sms('07700900123', 'Test', sender_override='07802563213')
+            self.assertTrue(ok)
+            self.assertEqual(post.call_args.args[1]['messages'][0]['from'], self.mod.normalize_phone('07802563213'))
+            self.mod._raw_send_clicksend_env_sms('07700900123', 'Test')
+            self.assertEqual(post.call_args.args[1]['messages'][0]['from'], '+447000000001')
 
     def test_saved_footer_is_previewed_once_and_not_appended_again(self):
         self.mod.run("UPDATE settings SET email_footer_html=? WHERE id=1", ('<p>Kind regards<br>Paul<br>07802 563213</p>',))
