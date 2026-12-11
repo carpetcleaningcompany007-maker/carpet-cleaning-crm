@@ -8584,6 +8584,7 @@ def init_db():
         phone TEXT,
         email TEXT,
         full_address TEXT,
+        customer_form_prefill TEXT DEFAULT '',
         postcode TEXT,
         agreed_quote_price REAL DEFAULT 0,
         google_maps_link TEXT,
@@ -8628,6 +8629,11 @@ def init_db():
         landing_page TEXT DEFAULT '',
         google_search_term TEXT DEFAULT '',
         search_term_precision TEXT DEFAULT ''
+    );
+    CREATE TABLE IF NOT EXISTS customer_form_links (
+        token TEXT PRIMARY KEY,
+        lead_id INTEGER NOT NULL,
+        created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
     );
     CREATE TABLE IF NOT EXISTS xero_tokens (
         id INTEGER PRIMARY KEY CHECK (id=1),
@@ -9037,6 +9043,7 @@ def init_db():
         ("intake_submissions", "xero_sent_at", "TEXT DEFAULT ''"),
         ("intake_submissions", "xero_error", "TEXT DEFAULT ''"),
         ("intake_submissions", "updated_at", "TEXT DEFAULT CURRENT_TIMESTAMP"),
+        ("intake_submissions", "customer_form_prefill", "TEXT DEFAULT ''"),
         ("intake_submissions", "what_cleaned", "TEXT DEFAULT ''"),
         ("intake_submissions", "number_rooms", "TEXT DEFAULT ''"),
         ("intake_submissions", "upholstery", "TEXT DEFAULT ''"),
@@ -9584,6 +9591,26 @@ def lead_id_from_update_token(token):
 
 def intake_update_short_url(lead_id):
     return crm_external_url("intake_update_shortlink", token=signed_intake_update_token(lead_id))
+
+
+def branded_customer_form_url(lead_id):
+    """Create an unguessable 30-day link without putting customer details in the URL."""
+    token = secrets.token_urlsafe(16)
+    run("INSERT INTO customer_form_links(token, lead_id) VALUES (?,?)", (token, lead_id))
+    return "https://www.thecarpetcleaningcrew.co.uk/customer-form.html?ref=" + token
+
+
+@app.route("/f/<token>")
+def branded_customer_form_redirect(token):
+    if not re.fullmatch(r"[A-Za-z0-9_-]{22}", token):
+        abort(404)
+    link = q("SELECT lead_id FROM customer_form_links WHERE token=? AND created_at >= datetime('now','-30 days')", (token,), one=True)
+    if not link:
+        return "This form link has expired or is invalid. Please ask Paul for a new link.", 404
+    response = redirect(intake_update_short_url(link["lead_id"]))
+    response.headers["Cache-Control"] = "no-store"
+    response.headers["Referrer-Policy"] = "no-referrer"
+    return response
 
 
 @app.route("/u/<token>")
@@ -11404,6 +11431,10 @@ def send_contact_form():
         "email": clean_str(request.values.get("email")),
         "phone": clean_str(request.values.get("phone")),
     }
+    prefill_keys = ("first_name", "last_name", "full_address", "town", "postcode", "what3words", "access_info", "stain_details", "preferred_date", "preferred_time")
+    form_values.update({key: clean_str(request.values.get(key)) for key in prefill_keys})
+    if form_values["first_name"] or form_values["last_name"]:
+        form_values["name"] = " ".join(filter(None, (form_values["first_name"], form_values["last_name"])))
     selected_customer = None
     if form_values["customer_id"].isdigit():
         selected_customer = q("SELECT * FROM customers WHERE id=?", (int(form_values["customer_id"]),), one=True)
@@ -11412,6 +11443,9 @@ def send_contact_form():
         form_values["name"] = form_values["name"] or saved_name
         form_values["email"] = form_values["email"] or clean_str(selected_customer["email"])
         form_values["phone"] = form_values["phone"] or clean_str(selected_customer["phone"])
+    if not (form_values["first_name"] or form_values["last_name"]):
+        form_values["first_name"], form_values["last_name"] = split_customer_name(form_values["name"])
+    customer_form_prefill = json.dumps({key: form_values[key] for key in prefill_keys if form_values[key]})
     form_link = booking_form_url(prefill=form_values)
     review_link = clean_str(row_value(s, "review_link")) or "https://share.google/XHQjHHLwpmlugHP0c"
     review_email_subject = "Review request"
@@ -11438,11 +11472,11 @@ def send_contact_form():
     if request.method == "POST":
         if request.form.get("prepare_copy") == "1":
             draft_id = run("""INSERT INTO intake_submissions
-                (name, phone, email, customer_id, status, source, follow_up_status, update_form_status)
-                VALUES (?,?,?,?,?,?,?,?)""", (form_values["name"], form_values["phone"], form_values["email"],
+                (name, phone, email, customer_id, status, source, follow_up_status, update_form_status, customer_form_prefill)
+                VALUES (?,?,?,?,?,?,?,?,?)""", (form_values["name"], form_values["phone"], form_values["email"],
                 row_value(selected_customer, "id"), "Draft form link", "Customer details form",
-                "Not sent", "Link prepared for copying; not sent by the CRM"))
-            form_link = intake_update_short_url(draft_id)
+                "Not sent", "Link prepared for copying; not sent by the CRM", customer_form_prefill))
+            form_link = branded_customer_form_url(draft_id)
             greeting = f"Hi {form_values['name']}," if form_values["name"] else "Hello,"
             copy_message = (f"{greeting}\n\nPlease could you complete this short form so we can arrange your cleaning and prepare for your visit?\n\n"
                             f"{form_link}\n\nMany thanks,\nPaul\nThe Carpet Cleaning Company")
@@ -11477,14 +11511,14 @@ def send_contact_form():
             if existing_form_lead:
                 tracked_form_lead_id = existing_form_lead["id"]
                 run("""UPDATE intake_submissions SET name=?, phone=?, email=?, status='Waiting for customer form',
-                       follow_up_status='Preparing customer form', update_form_status='Preparing to send', updated_at=datetime('now')
-                       WHERE id=?""", (recipient_name, sms_to, email_to, tracked_form_lead_id))
+                       follow_up_status='Preparing customer form', update_form_status='Preparing to send', customer_form_prefill=?, updated_at=datetime('now')
+                       WHERE id=?""", (recipient_name, sms_to, email_to, customer_form_prefill, tracked_form_lead_id))
             else:
                 tracked_form_lead_id = run("""INSERT INTO intake_submissions
-                    (name, phone, email, customer_id, status, source, follow_up_status, update_form_status)
-                    VALUES (?,?,?,?,?,?,?,?)""", (recipient_name, sms_to, email_to, row_value(selected_customer, "id"),
-                    "Waiting for customer form", "Customer details form", "Preparing customer form", "Preparing to send"))
-            form_link = intake_update_short_url(tracked_form_lead_id)
+                    (name, phone, email, customer_id, status, source, follow_up_status, update_form_status, customer_form_prefill)
+                    VALUES (?,?,?,?,?,?,?,?,?)""", (recipient_name, sms_to, email_to, row_value(selected_customer, "id"),
+                    "Waiting for customer form", "Customer details form", "Preparing customer form", "Preparing to send", customer_form_prefill))
+            form_link = branded_customer_form_url(tracked_form_lead_id)
         else:
             form_link = booking_form_url(prefill=prefill)
         if action_type == "review":
@@ -20049,17 +20083,27 @@ def booking_form():
         customer = q("SELECT * FROM customers WHERE id=?", (customer_id,), one=True)
         if not customer:
             return "This customer link is no longer available.", 404
-    initial_name = customer_name(customer) if customer else clean_str(row_get(lead, "name"))
+    sent_form = row_get(lead, "source") == "Customer details form"
+    initial_name = (clean_str(row_get(lead, "name")) if sent_form else "") or (customer_name(customer) if customer else clean_str(row_get(lead, "name")))
     first_name, last_name = split_customer_name(initial_name)
+    try:
+        owner_prefill = json.loads(clean_str(row_get(lead, "customer_form_prefill")) or "{}")
+        if not isinstance(owner_prefill, dict):
+            owner_prefill = {}
+    except (ValueError, TypeError):
+        owner_prefill = {}
     values = {
         "name": initial_name, "first_name": first_name, "last_name": last_name,
-        "phone": clean_str(row_get(customer, "phone")) or clean_str(row_get(lead, "phone")),
-        "email": clean_str(row_get(customer, "email")) or clean_str(row_get(lead, "email")),
+        "phone": (clean_str(row_get(lead, "phone")) if sent_form else "") or clean_str(row_get(customer, "phone")) or clean_str(row_get(lead, "phone")),
+        "email": (clean_str(row_get(lead, "email")) if sent_form else "") or clean_str(row_get(customer, "email")) or clean_str(row_get(lead, "email")),
         "full_address": clean_str(row_get(customer, "address")) or clean_str(row_get(lead, "full_address")),
         "what3words": clean_str(row_get(lead, "what3words")),
         "town": "", "postcode": clean_str(row_get(customer, "postcode")) or clean_str(row_get(lead, "postcode")),
         "access_info": "", "stain_details": "", "preferred_date": "", "preferred_time": "",
     }
+    for key in ("first_name", "last_name", "full_address", "town", "postcode", "what3words", "access_info", "stain_details", "preferred_date", "preferred_time"):
+        if clean_str(owner_prefill.get(key)):
+            values[key] = clean_str(owner_prefill[key])
     required_contacts = {key: not bool(values[key]) for key in ("phone", "email")}
     saved_contacts = {key: values[key] for key in ("phone", "email")}
     error = ""

@@ -1,6 +1,7 @@
 import os
 import json
-from urllib.parse import urlsplit
+import re
+from urllib.parse import urlsplit, parse_qs
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -64,25 +65,46 @@ class CustomerFormPreviewTests(unittest.TestCase):
 
     def test_quick_send_form_uses_verified_mobile_sender(self):
         with patch.object(self.mod, 'CUSTOMER_FORM_SENDING_PAUSED', False), patch.object(self.mod, 'send_clicksend_env_sms', return_value=(True, 'Sent')) as sms, patch.object(self.mod, 'send_owner_customer_message_copy'):
-            response = self.client.post('/send-contact-form', data={'name':'Test', 'phone':'07700900123', 'send_sms':'1'})
+            response = self.client.post('/send-contact-form', data={'first_name':'Rey', 'phone':'07700900123', 'preferred_time':'11:30', 'send_sms':'1'})
         self.assertEqual(response.status_code, 302)
         self.assertEqual(sms.call_args.kwargs['sender_override'], '07802563213')
         self.assertEqual(sms.call_args.kwargs['category'], 'Customer Form')
+        message = sms.call_args.args[1]
+        match = re.search(r'https://www\.thecarpetcleaningcrew\.co\.uk/customer-form\.html\?ref=([A-Za-z0-9_-]{22})', message)
+        self.assertIsNotNone(match)
+        response = self.client.get('/f/' + match.group(1), follow_redirects=True)
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(b'value="Rey"', response.data)
+        self.assertIn(b'value="11:30"', response.data)
 
     def test_prepare_copy_creates_working_private_link_without_sending(self):
         with patch.object(self.mod, 'send_clicksend_env_sms') as sms, patch.object(self.mod, 'send_env_email') as email:
-            response = self.client.post('/send-contact-form', data={'name':'Test Person', 'prepare_copy':'1'})
+            response = self.client.post('/send-contact-form', data={'first_name':'Rey','last_name':'Smith', 'phone':'07700900123',
+                'preferred_date':'2026-12-21','preferred_time':'14:00','full_address':'3 New Road','town':'Ludlow',
+                'postcode':'SY8 1AA','what3words':'one.two.three','stain_details':'Tea stain','prepare_copy':'1'})
         self.assertEqual(response.status_code, 200)
         sms.assert_not_called(); email.assert_not_called()
         from bs4 import BeautifulSoup
         soup = BeautifulSoup(response.data, 'html.parser')
         message = soup.select_one('#copyFormMessage').text
-        link = next(line for line in message.splitlines() if '/u/' in line)
-        self.assertIn('Hi Test Person', message)
-        self.assertEqual(self.client.get(urlsplit(link).path).status_code, 302)
+        link = next(line for line in message.splitlines() if 'customer-form.html?' in line)
+        self.assertIn('Hi Rey Smith', message)
+        parsed = urlsplit(link)
+        self.assertEqual(parsed.netloc, 'www.thecarpetcleaningcrew.co.uk')
+        self.assertNotIn('Rey', link)
+        token = parse_qs(parsed.query)['ref'][0]
+        self.assertEqual(len(token), 22)
+        branded_redirect = self.client.get('/f/' + token)
+        self.assertEqual(branded_redirect.status_code, 302)
         lead = self.mod.q("SELECT * FROM intake_submissions ORDER BY id DESC LIMIT 1", one=True)
         self.assertEqual(lead['update_form_status'], 'Link prepared for copying; not sent by the CRM')
-        link_response = self.client.get(urlsplit(link).path)
+        link_response = self.client.get(urlsplit(branded_redirect.headers['Location']).path)
+        initial = self.client.get(link_response.headers['Location'])
+        prefill = BeautifulSoup(initial.data, 'html.parser')
+        self.assertEqual(prefill.select_one('[name=first_name]')['value'], 'Rey')
+        self.assertEqual(prefill.select_one('[name=preferred_time]')['value'], '14:00')
+        self.assertEqual(prefill.select_one('[name=town]')['value'], 'Ludlow')
+        self.assertIn('Tea stain', prefill.select_one('[name=stain_details]').text)
         with patch.object(self.mod, 'send_contact_form_owner_alerts'):
             submission = self.client.post(link_response.headers['Location'], data={
                 'first_name':'Test','last_name':'Person','phone':'07700900123',
@@ -91,6 +113,8 @@ class CustomerFormPreviewTests(unittest.TestCase):
         lead = self.mod.q('SELECT * FROM intake_submissions WHERE id=?', (lead['id'],), one=True)
         self.assertEqual(lead['status'], 'Waiting for review')
         self.assertEqual(lead['update_form_status'], 'Customer sent updated details')
+        self.mod.run("UPDATE customer_form_links SET created_at=datetime('now','-31 days') WHERE token=?", (token,))
+        self.assertEqual(self.client.get('/f/' + token).status_code, 404)
 
     def test_clicksend_override_is_sent_to_provider_without_changing_default(self):
         reply = json.dumps({'response_code':'SUCCESS','data':{'messages':[{'message_id':'test-id','status':'SUCCESS'}]}})
