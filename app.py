@@ -9717,7 +9717,7 @@ def booking_form_email_html(customer, form_link, recipient_name=""):
           <tr>
             <td style="padding:28px">
               <p style="font-size:18px;line-height:1.55;margin:0 0 18px">Hi {name},</p>
-              <p style="font-size:18px;line-height:1.55;margin:0 0 24px">Please use the secure form below so we have your correct contact details, full address, postcode and What3Words location before booking your clean.</p>
+              <p style="font-size:18px;line-height:1.55;margin:0 0 24px">Please complete and return the form as soon as possible so I have your details and full address. Your booking isn't confirmed until I have your details and have confirmed it with you.</p>
               <p style="margin:0 0 26px">
                 <a href="{link}" style="display:inline-block;background:#0f5fbd;color:#ffffff;text-decoration:none;font-size:18px;font-weight:800;padding:15px 22px;border-radius:12px">Complete customer form</a>
               </p>
@@ -9740,8 +9740,9 @@ def send_standalone_contact_form_message(form_link=None, recipient_name=""):
     greeting = f"Hi {greeting_name}," if greeting_name else "Hi,"
     return (
         f"{greeting}\n\n"
-        "Please fill in this quick contact form so I have your correct details, address and What3Words location. "
-        "I have filled in the details I already have, but you can edit them before sending it back.\n\n"
+        "Please complete and return this short form as soon as possible so I have your details and full address. "
+        "I've filled in any details I already have, but you can change them if needed. "
+        "Your booking isn't confirmed until I have your details and have confirmed it with you.\n\n"
         f"{form_link}\n\n"
         "Thanks\n\n"
         "Paul\n"
@@ -11478,7 +11479,7 @@ def send_contact_form():
                 "Not sent", "Link prepared for copying; not sent by the CRM", customer_form_prefill))
             form_link = branded_customer_form_url(draft_id)
             greeting = f"Hi {form_values['name']}," if form_values["name"] else "Hello,"
-            copy_message = (f"{greeting}\n\nPlease could you complete this short form so we can arrange your cleaning and prepare for your visit?\n\n"
+            copy_message = (f"{greeting}\n\nPlease complete and return this short form as soon as possible so I have your details and full address. I've filled in any details I already have, but you can change them if needed. Your booking isn't confirmed until I have your details and have confirmed it with you.\n\n"
                             f"{form_link}\n\nMany thanks,\nPaul\nThe Carpet Cleaning Company")
             return render_template("send_contact_form.html", form_link=form_link, message=message,
                 copy_message=copy_message, app_settings=s, form_values=form_values,
