@@ -5562,7 +5562,6 @@ def add_months(base_date, months):
 
 
 def automation_settings_rows():
-    init_db()
     rows = {row["rule_key"]: row for row in q("SELECT * FROM communication_automation_settings ORDER BY rowid")}
     out = []
     for default in AUTOMATION_RULE_DEFAULTS:
@@ -8169,6 +8168,21 @@ def create_xero_contact_for_public_lead(lead_id, create_anyway=False, link_conta
 
 def init_db():
     conn = sqlite3.connect(DB_PATH)
+    try:
+        _init_db_connection(conn)
+    finally:
+        conn.close()
+    try:
+        reconcile_clicksend_sms_reply_emails()
+    except Exception:
+        logger.exception("Could not match ClickSend SMS reply emails")
+    try:
+        ensure_backup_dir()
+    except Exception:
+        pass
+
+
+def _init_db_connection(conn):
     conn.executescript("""
     CREATE TABLE IF NOT EXISTS settings (
         id INTEGER PRIMARY KEY CHECK (id=1),
@@ -9461,16 +9475,6 @@ def init_db():
                       updated_at=datetime('now')
                   WHERE lead_id=197 AND IFNULL(sent_at,'')='' AND status NOT IN ('Cancelled', 'Cancelled by owner')""")
     conn.commit()
-    conn.close()
-    try:
-        reconcile_clicksend_sms_reply_emails()
-    except Exception:
-        logger.exception("Could not match ClickSend SMS reply emails")
-    try:
-        ensure_backup_dir()
-    except Exception:
-        pass
-
 
 def find_customer_by_phone(phone):
     phone = normalize_phone(phone)
@@ -22242,7 +22246,6 @@ def automation_background_loop():
     while True:
         try:
             with app.app_context():
-                init_db()
                 run_due_lead_generation_check(force=False)
                 results = run_due_communication_automations(dry_run=False)
                 visit_summaries = send_due_website_visit_summaries(dry_run=False)
