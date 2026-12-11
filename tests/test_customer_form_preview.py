@@ -116,6 +116,13 @@ class CustomerFormPreviewTests(unittest.TestCase):
         self.mod.run("UPDATE customer_form_links SET created_at=datetime('now','-31 days') WHERE token=?", (token,))
         self.assertEqual(self.client.get('/f/' + token).status_code, 404)
 
+    def test_preparing_copy_keeps_selected_customer_in_sender(self):
+        from bs4 import BeautifulSoup
+        response = self.client.post('/send-contact-form', data={'customer_id': str(self.customer), 'prepare_copy':'1'})
+        soup = BeautifulSoup(response.data, 'html.parser')
+        selected = soup.select_one('#formCustomerPicker option[selected]')
+        self.assertEqual(selected['value'], str(self.customer))
+
     def test_clicksend_override_is_sent_to_provider_without_changing_default(self):
         reply = json.dumps({'response_code':'SUCCESS','data':{'messages':[{'message_id':'test-id','status':'SUCCESS'}]}})
         with patch.dict(os.environ, {'CLICKSEND_USERNAME':'test', 'CLICKSEND_API_KEY':'test'}), patch.object(self.mod, 'http_post_basic_json', return_value=reply) as post, patch.object(self.mod, 'log_sms_event'), patch.object(self.mod, 'clicksend_reply_number', return_value='+447000000001'):
