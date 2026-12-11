@@ -134,6 +134,15 @@ class CustomerFormPreviewTests(unittest.TestCase):
         self.assertEqual(fields.select_one('[name=first_name]')['value'], 'Paul Test')
         self.assertEqual(fields.select_one('[name=last_name]')['value'], '')
 
+    def test_sender_uses_same_field_layout_as_customer_form(self):
+        from bs4 import BeautifulSoup
+        sender = BeautifulSoup(self.client.get('/send-contact-form').data, 'html.parser')
+        customer = BeautifulSoup(self.client.get('/booking-form').data, 'html.parser')
+        selector = '.details-simple .field label'
+        self.assertEqual([x.get_text(strip=True) for x in sender.select(selector)],
+                         [x.get_text(strip=True) for x in customer.select(selector)])
+        self.assertEqual(sender.select_one('.details-simple h1').text, customer.select_one('.details-simple h1').text)
+
     def test_clicksend_override_is_sent_to_provider_without_changing_default(self):
         reply = json.dumps({'response_code':'SUCCESS','data':{'messages':[{'message_id':'test-id','status':'SUCCESS'}]}})
         with patch.dict(os.environ, {'CLICKSEND_USERNAME':'test', 'CLICKSEND_API_KEY':'test'}), patch.object(self.mod, 'http_post_basic_json', return_value=reply) as post, patch.object(self.mod, 'log_sms_event'), patch.object(self.mod, 'clicksend_reply_number', return_value='+447000000001'):

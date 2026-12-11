@@ -1,31 +1,7 @@
 {% extends "layout.html" %}
 {% block title %}Your details{% endblock %}
 {% block public_content %}
-<style>
-.details-simple{box-sizing:border-box;max-width:680px;margin:24px auto;background:#fff;color:#18334b;border:1px solid #dedfd9;border-radius:22px;overflow:hidden;box-shadow:0 14px 42px #16334b12;font:16px/1.5 system-ui,sans-serif}
-.details-simple *{box-sizing:border-box}
-.details-simple .details-header{padding:26px 32px 24px;background:#eef6fb;border-top:5px solid #1267a5;border-bottom:1px solid #d3e5ef;text-align:center}.details-simple .details-logo{display:block;width:152px;height:152px;object-fit:contain;margin:-12px auto 0}.details-simple .details-header::after{content:"";display:block;width:44px;height:3px;background:#1596b8;margin:20px auto 0}
-.details-simple .details-brand{margin:0 0 18px;color:#e9cd91!important;font-size:12px!important;font-weight:650!important;letter-spacing:.07em;text-transform:uppercase}
-.details-simple h1{font:500 34px/1.15 Georgia,serif!important;letter-spacing:-.6px;margin:0 0 10px!important;color:#0c344b!important;-webkit-text-fill-color:#0c344b!important}
-.details-simple .details-intro{margin:0 auto;color:#526675!important;font-size:15px!important;line-height:1.6;max-width:440px}
-.details-simple form{padding:10px 32px 30px;display:grid;grid-template-columns:1fr 1fr;column-gap:20px}.details-simple .field,.details-simple .privacy,.details-simple .preview-note,.details-simple button{grid-column:1/-1}.details-simple .field-contact{grid-column:auto}
-.details-simple label{display:block;margin:20px 0 7px;color:#18334b!important;font-size:14px!important;font-weight:600!important;line-height:1.5}
-.details-simple input:not([type=checkbox]),.details-simple textarea{display:block;width:100%;min-width:0;padding:12px 14px!important;border:1px solid #c7d2d7!important;border-radius:9px!important;font:16px/1.5 system-ui,sans-serif!important;background:#f9fbfc!important;color:#18334b!important;box-shadow:inset 0 1px 2px #12334a04!important;transition:border-color .15s,box-shadow .15s}
-.details-simple input:not([type=checkbox]):focus,.details-simple textarea:focus{border-color:#376b80!important;box-shadow:0 0 0 3px #376b801c!important}
-.details-simple input::placeholder{color:#687d89!important;opacity:1}
-.details-simple small{display:block;color:#526675;margin:0 0 9px;font-size:13px;line-height:1.6}
-.details-simple .privacy{display:flex;gap:10px;align-items:flex-start;margin-top:24px;padding-top:18px;border-top:1px solid #e5e8e7;font-weight:400!important}
-.details-simple .privacy input{appearance:auto!important;accent-color:#12334a;width:18px!important;height:18px!important;min-height:18px!important;min-width:18px!important;flex:0 0 18px;margin:3px 0!important;padding:0!important}
-.details-simple .privacy span{font-weight:400!important;font-size:13px!important;color:#526675;line-height:1.6}
-.details-simple button{width:100%;padding:14px!important;border:1px solid #12334a!important;border-radius:10px!important;background:#0c344b!important;color:#fff!important;font:600 16px system-ui!important;margin-top:18px;min-height:50px;box-shadow:0 4px 10px #12334a14!important}
-.details-simple button:hover:not(:disabled){background:#20516a!important}
-.details-simple button:disabled{background:#e5e9eb!important;border-color:#d5dde1!important;color:#526675!important;box-shadow:none!important;cursor:default;opacity:1!important}
-.details-simple :focus-visible{outline:3px solid #397b99;outline-offset:3px}
-.details-simple .error{margin:20px 32px 0;padding:12px;background:#fff0ec;border-radius:8px;color:#8e2020}
-.details-simple .preview-note{color:#526675;font-size:13px;line-height:1.6;margin:18px 0 0}
-.details-simple .appointment{margin:24px 32px 8px;padding:18px 20px;border:1px solid #d9e6eb;border-radius:14px;background:#f2f8fa}.details-simple .appointment-title{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:#526675;font-weight:700;margin:0 0 7px}.details-simple .appointment p{margin:2px 0;color:#18334b}.details-simple .appointment strong{color:#0c344b}.details-simple .details-thanks{padding:26px 32px;color:#526675}
-@media(max-width:600px){.details-simple{margin:12px 8px;border-radius:18px}.details-simple .details-header{padding:18px 20px 20px}.details-simple .details-logo{width:132px;height:132px;margin:-8px auto 0}.details-simple .field-contact{grid-column:1/-1}.details-simple h1{font-size:28px!important}.details-simple form{padding:4px 22px 24px}.details-simple .details-brand{font-size:11px!important;letter-spacing:.045em}.details-simple .error{margin-inline:22px}}
-</style>
+{% include "_customer_details_styles.html" %}
 <main class="details-simple">
 <header class="details-header">
 <img class="details-logo" src="{{ url_for('static', filename='site/christmas-logo.webp') }}" alt="The Carpet Cleaning Company" width="152" height="152">
@@ -44,19 +20,7 @@
 <form method="post">
 <input type="hidden" name="details_token" value="{{ details_token }}">
 <input type="hidden" name="update_token" value="{{ update_token }}">
-<div class="field field-contact"><label for="first-name">First name</label><input id="first-name" name="first_name" autocomplete="given-name" value="{{ values.first_name }}" maxlength="100"></div>
-<div class="field field-contact"><label for="last-name">Surname</label><input id="last-name" name="last_name" autocomplete="family-name" value="{{ values.last_name }}" maxlength="100"></div>
-<div class="field field-contact"><label for="telephone">Telephone</label><input id="telephone" name="phone" type="tel" autocomplete="tel" value="{{ values.phone }}" maxlength="80" {% if required_contacts.phone %}required{% endif %}></div>
-<div class="field field-contact"><label for="email">Email</label><input id="email" name="email" type="email" autocomplete="email" value="{{ values.email }}" maxlength="254" {% if required_contacts.email %}required{% endif %}></div>
-<div class="field field-contact"><label for="preferred-date">Preferred date</label><input id="preferred-date" name="preferred_date" type="date" value="{{ values.preferred_date }}"></div>
-<div class="field field-contact"><label for="preferred-time">Preferred time</label><input id="preferred-time" name="preferred_time" type="time" value="{{ values.preferred_time }}"></div>
-<div class="field"><small>We’ll confirm your appointment date and time with you.</small></div>
-<div class="field"><label for="property-address">House number or name and street</label><textarea id="property-address" name="full_address" autocomplete="street-address" rows="2" maxlength="2000">{{ values.full_address }}</textarea></div>
-<div class="field field-contact"><label for="town">Town or village</label><input id="town" name="town" autocomplete="address-level2" value="{{ values.town }}" maxlength="200"></div>
-<div class="field field-contact"><label for="postcode">Postcode</label><input id="postcode" name="postcode" autocomplete="postal-code" value="{{ values.postcode }}" maxlength="30"></div>
-<div class="field"><label for="location">what3words location (optional)</label><input id="location" name="what3words" value="{{ values.what3words }}" placeholder="///three.words.here" maxlength="200" autocapitalize="none"></div>
-<div class="field"><label for="access-notes">Anything else we should know? (optional)</label><small id="access-help">For example: parking, access, gates, pets or anything that will help on the day.</small><textarea id="access-notes" name="access_info" rows="3" maxlength="5000" aria-describedby="access-help">{{ values.access_info }}</textarea></div>
-<div class="field"><label for="stains">Are there any stains or problem areas we should know about? (optional)</label><small id="stains-help">Please tell us about any stains, marks or areas that need particular attention.</small><textarea id="stains" name="stain_details" rows="3" maxlength="5000" aria-describedby="stains-help">{{ values.stain_details }}</textarea></div>
+{% include "_customer_details_fields.html" %}
 <label class="privacy"><input type="checkbox" name="privacy_acknowledgement" value="1" required><span>I understand these details will be used to arrange my cleaning.</span></label>
 {% if can_submit %}<button type="submit">Send details</button>{% else %}<p class="preview-note">This is a preview. Please use the personal link Paul sent you to send your details.</p><button type="submit" disabled>Send details</button>{% endif %}
 </form>
