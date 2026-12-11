@@ -11445,7 +11445,7 @@ def send_contact_form():
         form_values["phone"] = form_values["phone"] or clean_str(selected_customer["phone"])
     if not (form_values["first_name"] or form_values["last_name"]):
         form_values["first_name"], form_values["last_name"] = split_customer_name(form_values["name"])
-    customer_form_prefill = json.dumps({key: form_values[key] for key in prefill_keys if form_values[key]})
+    customer_form_prefill = json.dumps({key: form_values[key] for key in prefill_keys if form_values[key] or (key in ("first_name", "last_name") and (form_values["first_name"] or form_values["last_name"]))})
     form_link = booking_form_url(prefill=form_values)
     review_link = clean_str(row_value(s, "review_link")) or "https://share.google/XHQjHHLwpmlugHP0c"
     review_email_subject = "Review request"
@@ -20102,7 +20102,7 @@ def booking_form():
         "access_info": "", "stain_details": "", "preferred_date": "", "preferred_time": "",
     }
     for key in ("first_name", "last_name", "full_address", "town", "postcode", "what3words", "access_info", "stain_details", "preferred_date", "preferred_time"):
-        if clean_str(owner_prefill.get(key)):
+        if key in owner_prefill and (key in ("first_name", "last_name") or clean_str(owner_prefill.get(key))):
             values[key] = clean_str(owner_prefill[key])
     required_contacts = {key: not bool(values[key]) for key in ("phone", "email")}
     saved_contacts = {key: values[key] for key in ("phone", "email")}

@@ -123,6 +123,17 @@ class CustomerFormPreviewTests(unittest.TestCase):
         selected = soup.select_one('#formCustomerPicker option[selected]')
         self.assertEqual(selected['value'], str(self.customer))
 
+    def test_blank_surname_is_not_inferred_from_first_name(self):
+        from bs4 import BeautifulSoup
+        response = self.client.post('/send-contact-form', data={'first_name':'Paul Test', 'last_name':'', 'prepare_copy':'1'})
+        message = BeautifulSoup(response.data, 'html.parser').select_one('#copyFormMessage').text
+        link = next(line for line in message.splitlines() if 'customer-form.html?' in line)
+        token = parse_qs(urlsplit(link).query)['ref'][0]
+        customer_form = self.client.get('/f/' + token, follow_redirects=True)
+        fields = BeautifulSoup(customer_form.data, 'html.parser')
+        self.assertEqual(fields.select_one('[name=first_name]')['value'], 'Paul Test')
+        self.assertEqual(fields.select_one('[name=last_name]')['value'], '')
+
     def test_clicksend_override_is_sent_to_provider_without_changing_default(self):
         reply = json.dumps({'response_code':'SUCCESS','data':{'messages':[{'message_id':'test-id','status':'SUCCESS'}]}})
         with patch.dict(os.environ, {'CLICKSEND_USERNAME':'test', 'CLICKSEND_API_KEY':'test'}), patch.object(self.mod, 'http_post_basic_json', return_value=reply) as post, patch.object(self.mod, 'log_sms_event'), patch.object(self.mod, 'clicksend_reply_number', return_value='+447000000001'):
