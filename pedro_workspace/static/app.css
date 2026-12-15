@@ -260,3 +260,15 @@
   .enquiry-alert-actions { grid-template-columns:minmax(0, 1fr); }
   .enquiry-alert-actions form { grid-column:auto; }
 }
+
+/* Compact dashboard alerts, with the remaining enquiries available on demand. */
+.enquiry-alert { padding:16px 18px; margin:16px 0; }
+.enquiry-alert h2 { font-size:21px; }
+.enquiry-alert-list { gap:8px; margin-top:12px; }
+.enquiry-alert-item { padding:12px 14px; gap:12px; }
+.enquiry-alert-info h3 { font-size:16px; }
+.enquiry-alert-info p { font-size:14px; line-height:1.4; }
+.enquiry-alert-actions .button, .enquiry-alert-actions button { min-height:38px; padding:8px 11px; font-size:13px; }
+.enquiry-alert-more > summary { cursor:pointer; color:#12685e; font-weight:700; padding:8px 2px; }
+.enquiry-alert-more[open] > summary { margin-bottom:4px; }
+@media (max-width:700px) { .enquiry-alert { padding:14px; } .enquiry-alert-item { padding:12px; } }
