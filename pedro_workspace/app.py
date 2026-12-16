@@ -46,6 +46,7 @@ def whatconverts_details(raw):
 
 def create_app(test_config=None):
     app = Flask(__name__)
+    visitor_mail_slots = threading.BoundedSemaphore(3)
     raw_password = os.environ.get('PEDRO_PASSWORD')
     app.config.update(
         SECRET_KEY=os.environ.get('PEDRO_SECRET_KEY'),
@@ -196,7 +197,53 @@ def create_app(test_config=None):
         if request.path.startswith('/receipts'):
             request.max_content_length = 11 * 1024 * 1024
         session.setdefault('csrf',secrets.token_urlsafe(32))
-        if request.method == 'POST' and request.endpoint != 'website_sync' and not secrets.compare_digest(session['csrf'],request.form.get('csrf','')): abort(400)
+        if request.method == 'POST' and request.endpoint not in ('website_sync', 'visitor_alert') and not secrets.compare_digest(session['csrf'],request.form.get('csrf','')): abort(400)
+
+    @app.post('/integrations/visitor-alert')
+    def visitor_alert():
+        # Anonymous page activity only: never accept customer-entered data here.
+        if request.headers.get('Origin') != 'https://www.appolocleaningservices.co.uk': abort(403)
+        if request.content_length is None or request.content_length > 512: abort(400)
+        payload = request.get_json(force=True, silent=True)
+        if not isinstance(payload, dict) or set(payload) != {'event', 'visit_id'}: abort(400)
+        event, visit = payload['event'], payload['visit_id']
+        if event not in ('visit', 'form_start') or not isinstance(visit,str) or not re.fullmatch(r'[a-f0-9-]{36}',visit): abort(400)
+        recipient = os.environ.get('PEDRO_VISITOR_ALERT_EMAIL', '').strip()
+        sender=os.environ.get('SMTP_FROM') or os.environ.get('SMTP_USER','')
+        user=os.environ.get('SMTP_USER',''); password=os.environ.get('SMTP_PASSWORD','').replace(' ','')
+        if not recipient or not sender or not user or not password: return '', 503
+        now = int(time.time())
+        with connection() as db:
+            db.execute('CREATE TABLE IF NOT EXISTS visitor_alerts (visit_id TEXT, event TEXT, created_at INTEGER, PRIMARY KEY(visit_id,event))')
+            db.execute('BEGIN IMMEDIATE')
+            db.execute('DELETE FROM visitor_alerts WHERE created_at < ?', (now - 86400,))
+            if db.execute('SELECT COUNT(*) FROM visitor_alerts').fetchone()[0] >= 200:
+                return '', 429
+            cur = db.execute('INSERT OR IGNORE INTO visitor_alerts VALUES(?,?,?)', (visit,event,now))
+            if not cur.rowcount: return '', 204
+        mail=EmailMessage(); mail['From']=sender; mail['To']=recipient
+        mail['Subject']='Appolo: landing page visit' if event == 'visit' else 'Appolo: someone started the quote form'
+        mail.set_content(('Someone opened Pedro’s Oxford landing page.' if event == 'visit' else 'Someone started filling in Pedro’s Oxford quote form.') + '\n\nThis is anonymous activity, not a completed enquiry. It may include repeat visitors or automated traffic.\n')
+        if not visitor_mail_slots.acquire(blocking=False):
+            with connection() as db:
+                db.execute('DELETE FROM visitor_alerts WHERE visit_id=? AND event=?', (visit,event))
+            return '', 503
+        try:
+            host=os.environ.get('SMTP_HOST','smtp.gmail.com'); port=int(os.environ.get('SMTP_PORT','465'))
+            if port == 465:
+                with smtplib.SMTP_SSL(host,port,context=ssl.create_default_context(),timeout=15) as smtp:
+                    smtp.login(user,password); smtp.send_message(mail)
+            else:
+                with smtplib.SMTP(host,port,timeout=15) as smtp:
+                    smtp.starttls(context=ssl.create_default_context()); smtp.login(user,password); smtp.send_message(mail)
+        except Exception:
+            app.logger.exception('Visitor alert email failed')
+            with connection() as db:
+                db.execute('DELETE FROM visitor_alerts WHERE visit_id=? AND event=?', (visit,event))
+            return '', 503
+        finally:
+            visitor_mail_slots.release()
+        return '', 204
 
     @app.post('/integrations/website-enquiry')
     def website_sync():
