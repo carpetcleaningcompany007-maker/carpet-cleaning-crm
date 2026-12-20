@@ -24,6 +24,21 @@ class VisitorAlertsTests(unittest.TestCase):
             self.assertEqual(self.post({**self.body,'event':'form_start'}).status_code,204)
             self.assertEqual(smtp.return_value.__enter__.return_value.send_message.call_count,2)
     @patch('pedro_workspace.app.smtplib.SMTP_SSL')
+    def test_repeat_measurement_and_bad_input(self,smtp):
+        details={'browser_id':'12345678-1234-1234-1234-123456789abc','click_kind':'gclid','click_ref':'a'*64,'navigation':'reload'}
+        with patch.dict(os.environ,self.env):
+            self.assertEqual(self.post({**self.body,**details}).status_code,204)
+            sender=smtp.return_value.__enter__.return_value
+            message=sender.send_message.call_args.args[0].get_content()
+            self.assertIn('Browser reference (24h): '+details['browser_id'],message)
+            self.assertIn('Click reference: '+details['click_ref'],message)
+            self.assertIn('Navigation: reload',message)
+            self.assertIn('Page reference: '+self.body['visit_id'],message)
+            self.assertEqual(self.post({**self.body,**details}).status_code,204)
+            self.assertEqual(sender.send_message.call_count,1)
+            for bad in ({'click_ref':'unhashed-id'},{'browser_id':'someone@example.com'},{'navigation':'evil'},{'click_kind':'none'},{'phone':'123'}):
+                self.assertEqual(self.post({**self.body,**details,**bad}).status_code,400)
+    @patch('pedro_workspace.app.smtplib.SMTP_SSL')
     def test_failed_email_can_retry(self,smtp):
         with patch.dict(os.environ,self.env):
             sender=smtp.return_value.__enter__.return_value
