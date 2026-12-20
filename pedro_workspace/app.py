@@ -205,7 +205,23 @@ def create_app(test_config=None):
         if request.headers.get('Origin') != 'https://www.appolocleaningservices.co.uk': abort(403)
         if request.content_length is None or request.content_length > 512: abort(400)
         payload = request.get_json(force=True, silent=True)
-        if not isinstance(payload, dict) or set(payload) != {'event', 'visit_id'}: abort(400)
+        if not isinstance(payload, dict): abort(400)
+        basic = {'event', 'visit_id'}
+        extended = basic | {'browser_id', 'click_kind', 'click_ref', 'navigation'}
+        if set(payload) not in (basic, extended): abort(400)
+        details = ''
+        if set(payload) == extended:
+            browser_id = payload['browser_id']
+            click_kind = payload['click_kind']
+            click_ref = payload['click_ref']
+            navigation = payload['navigation']
+            if not isinstance(browser_id, str) or (browser_id and not re.fullmatch(r'[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}', browser_id)): abort(400)
+            if click_kind not in ('none', 'gclid', 'gbraid', 'wbraid'): abort(400)
+            if not isinstance(click_ref, str) or (click_ref and (click_kind == 'none' or not re.fullmatch(r'[a-f0-9]{64}', click_ref))): abort(400)
+            if navigation not in ('navigate', 'reload', 'back_forward', 'prerender', 'unknown'): abort(400)
+            details = ('\nBrowser reference (24h): ' + (browser_id or 'unavailable') +
+                       '\nClick tag: ' + click_kind + '\nClick reference: ' + (click_ref or 'unavailable') +
+                       '\nNavigation: ' + navigation + '\n')
         event, visit = payload['event'], payload['visit_id']
         if event not in ('visit', 'form_start') or not isinstance(visit,str) or not re.fullmatch(r'[a-f0-9-]{36}',visit): abort(400)
         recipient = os.environ.get('PEDRO_VISITOR_ALERT_EMAIL', '').strip()
@@ -223,7 +239,7 @@ def create_app(test_config=None):
             if not cur.rowcount: return '', 204
         mail=EmailMessage(); mail['From']=sender; mail['To']=recipient
         mail['Subject']='Appolo: landing page visit' if event == 'visit' else 'Appolo: someone started the quote form'
-        mail.set_content(('Someone opened Pedro’s Oxford landing page.' if event == 'visit' else 'Someone started filling in Pedro’s Oxford quote form.') + '\n\nThis is anonymous activity, not a completed enquiry. It may include repeat visitors or automated traffic.\n')
+        mail.set_content(('Someone opened Pedro’s Oxford landing page.' if event == 'visit' else 'Someone started filling in Pedro’s Oxford quote form.') + '\n\nPage reference: ' + visit + '\n' + details + '\nThis is pseudonymous activity, not a completed enquiry or proof of a charge. References can help compare activity, but do not identify a person.\n')
         if not visitor_mail_slots.acquire(blocking=False):
             with connection() as db:
                 db.execute('DELETE FROM visitor_alerts WHERE visit_id=? AND event=?', (visit,event))
