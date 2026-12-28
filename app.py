@@ -2538,7 +2538,7 @@ def enquiry_customer_email_html(data):
     """ if hero_url else ""
     return f"""<!doctype html>
 <html>
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><style>@media only screen and (max-width:480px) {{ .prep-column {{ max-width:100% !important; }} .prep-column img {{ max-width:100% !important; }} }}</style></head>
+<head><meta charset="utf-8"></head>
 <body style="margin:0;background:#eef4f8;font-family:Arial,Helvetica,sans-serif;color:#0b1f33">
   <div style="display:none;max-height:0;overflow:hidden;opacity:0;color:transparent">We have received your enquiry. Please send photos if you can so we can quote accurately.</div>
   <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#edf5f2;margin:0;padding:0">
@@ -6040,7 +6040,7 @@ def booking_confirmation_email_html(job):
     preparation_html = "".join(preparation_cards)
     return f"""<!doctype html>
 <html>
-<head><meta charset="utf-8"></head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><style>@media only screen and (max-width:480px) {{ .prep-column {{ max-width:100% !important; }} .prep-column img {{ max-width:100% !important; }} }}</style></head>
 <body style="margin:0;background:#edf5f2;font-family:Arial,Helvetica,sans-serif;color:#0b1f33">
   <div style="display:none;max-height:0;overflow:hidden;opacity:0;color:transparent">Your carpet clean is booked in. Below is your appointment summary, preparation checklist and payment information.</div>
   <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#edf5f2;margin:0;padding:0">
