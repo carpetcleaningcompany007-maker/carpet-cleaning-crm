@@ -6080,13 +6080,11 @@ def booking_confirmation_email_html(job):
               </table>
             </td>
           </tr>
-          {hero_html}
           <tr>
             <td style="padding:0 30px 14px">
               <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#f7fbf8;border:1px solid #d8e8df;border-radius:18px">
                 <tr>
                   <td valign="middle" style="padding:22px 12px 22px 22px;width:62%">
-                    <div style="font-size:11px;font-weight:bold;text-transform:uppercase;letter-spacing:.08em;color:#0d6b58">A personal hello</div>
                     <h2 style="margin:8px 0 10px;font-size:24px;line-height:1.2;color:#071524">Hi, I’m Paul.</h2>
                     <p style="margin:0 0 10px;font-size:15px;line-height:1.55;color:#385066">I’m the owner of {html_lib.escape(business)}, and I’ll be looking after your clean.</p>
                     <p style="margin:0;font-size:14px;line-height:1.55;color:#54677a">Thank you for booking with us. Take a look at the simple steps below to help you get ready for my arrival. If you have any questions, just get in touch.</p>
