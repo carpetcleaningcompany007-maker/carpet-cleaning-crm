@@ -1,3 +1,4 @@
+from booking_calendar_links import customer_calendar_links
 import os
 import sqlite3
 import json
@@ -5991,6 +5992,7 @@ def booking_confirmation_text(job):
         "5. Let us know: Please tell us about pets, access or extra treatments you would like, and keep pets safely away from the cleaning areas.\n"
         "6. Relax: We'll take care of your clean. If you have any questions, just ask.\n\n"
         "Important: We take the utmost care in your home, but accidents can happen. Our hoses and equipment need room to move, so please help us reduce the risk by moving fragile or valuable items from the areas around where we will be cleaning before our visit. If we are cleaning the stairs, please remove pictures from the walls where possible. If anything cannot be moved, or you need help moving furniture, please let us know before the appointment so we can discuss it and take extra care. Items left in the cleaning area and furniture moved during the visit may be at risk of accidental damage.\n\n"
+        "Interested in carpet or upholstery protection? Please ask us about adding fabric protection to your clean.\n\n"
         "Payment can be made by cash, card or bank transfer on the day.\n\n"
         "Thanks\nPaul\nThe Carpet Cleaning Company"
     )
@@ -6003,6 +6005,7 @@ def booking_confirmation_email_html(job):
     logo_url = crm_email_logo_url()
     hero_url = public_static_or_live_url("site/hero-carpet-cleaning.webp")
     technician_url = public_static_or_live_url("site/paul-technician-portrait.jpg")
+    protection_url = public_static_or_live_url("site/fabric-protection.png")
     facebook_url = "https://www.facebook.com/profile.php?id=61559013150413"
     website_url = enquiry_public_site_url()
     reviews_url = settings()["review_link"] or "https://share.google/XHQjHHLwpmlugHP0c"
@@ -6012,6 +6015,12 @@ def booking_confirmation_email_html(job):
     job_time = clean_str(row_value(job, "job_time")) or "To be confirmed"
     amount = float(row_value(job, "amount", 0) or 0)
     notes = clean_str(row_value(job, "notes")) or "Your booking is confirmed. Please let us know if anything changes before we arrive."
+    cal = customer_calendar_links(job_date, job_time, business, address, clean_str(row_value(job, "job_end_time")))
+    calendar_html = ""
+    if cal:
+        duration_note = "A one-hour reminder is added where no finish time is recorded; you can adjust it." if cal["assumed_duration"] else "You can adjust the reminder in your calendar."
+        calendar_html = f'''<tr><td style="padding:0 30px 14px"><table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#eef5ff;border:1px solid #cbdff8;border-radius:18px"><tr><td style="padding:18px"><strong style="font-size:17px;color:#071524">Add your appointment to your calendar</strong><p style="font-size:13px;line-height:1.5;color:#465b70">{duration_note}</p><table role="presentation" width="100%" cellspacing="0" cellpadding="0">{email_action_button("Add to Google Calendar", cal["google"], "#1457a8", "#ffffff")}{email_action_button("Add to Outlook Calendar", cal["outlook"], "#0d6b58", "#ffffff")}</table></td></tr></table></td></tr>'''
+
     logo_html = f'<img src="{html_lib.escape(logo_url)}" alt="{html_lib.escape(business)}" width="104" style="display:block;width:104px;height:auto;border:0;margin:0 auto">' if logo_url else ""
     hero_html = f"""
         <tr>
@@ -6111,6 +6120,7 @@ def booking_confirmation_email_html(job):
               </table>
             </td>
           </tr>
+          {calendar_html}
           <tr>
             <td style="padding:0 30px 14px">
               <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#ffffff;border:1px solid #d8e8df;border-radius:18px">
@@ -6124,6 +6134,14 @@ def booking_confirmation_email_html(job):
                   </td>
                 </tr>
               </table>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:0 30px 14px">
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#f7f5ef;border:1px solid #e6decc;border-radius:18px"><tr>
+                <td width="38%" valign="middle" style="padding:14px"><img src="{html_lib.escape(protection_url)}" alt="Water droplets on protected upholstery" width="180" style="display:block;width:100%;max-width:180px;height:auto;border:0;border-radius:10px"></td>
+                <td valign="middle" style="padding:16px 16px 16px 4px"><div style="font-size:11px;font-weight:bold;letter-spacing:.08em;text-transform:uppercase;color:#0d6b58">Ask us about</div><strong style="display:block;margin:6px 0;font-size:19px;line-height:1.25;color:#071524">Carpet &amp; upholstery protection</strong><p style="margin:0;font-size:14px;line-height:1.55;color:#465b70">Interested in adding fabric protection to your clean? Ask us about suitable options for your carpets and upholstery.</p></td>
+              </tr></table>
             </td>
           </tr>
           <tr>
