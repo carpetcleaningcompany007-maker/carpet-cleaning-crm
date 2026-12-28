@@ -5990,7 +5990,7 @@ def booking_confirmation_text(job):
         "4. Vacuum: Please vacuum the areas to be cleaned before we arrive, if you can.\n"
         "5. Let us know: Please tell us about pets, access or extra treatments you would like, and keep pets safely away from the cleaning areas.\n"
         "6. Relax: We'll take care of your clean. If you have any questions, just ask.\n\n"
-        "Please help protect fragile and valuable items by moving them before our visit. Items left in place may be at risk of accidental damage; this does not affect your statutory rights.\n\n"
+        "Important: Please move fragile or valuable items from the areas around where we will be cleaning before our visit. If we are cleaning the stairs, please remove pictures from the walls where possible. If something cannot be moved, please point it out when we arrive so we can take extra care. Items left in place may be at risk of accidental damage.\n\n"
         "Payment can be made by cash, card or bank transfer on the day.\n\n"
         "Thanks\nPaul\nThe Carpet Cleaning Company"
     )
@@ -6120,7 +6120,7 @@ def booking_confirmation_email_html(job):
               <h2 style="margin:7px 0 8px;font-size:23px;line-height:1.25;color:#071524">We're here to help you prepare.</h2>
               <p style="margin:0 0 15px;font-size:15px;line-height:1.55;color:#54677a">Get ready for your appointment in six easy steps.</p>
               <div style="text-align:center;font-size:0">{preparation_html}</div>
-              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#fff8e8;border:1px solid #ecd6a2;border-radius:10px"><tr><td style="padding:15px;font-size:14px;line-height:1.55;color:#4f4736"><strong style="color:#071524">A little extra care for valuables</strong><br>Please move fragile or valuable items before our visit. If we are cleaning stairs, please remove pictures from the walls where possible. If something cannot be moved, please point it out when we arrive so we can take extra care. Items left in place may be at risk of accidental damage; this does not affect your statutory rights.</td></tr></table>
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#fff7ef;border:2px solid #c45b24;border-radius:10px"><tr><td style="padding:18px;font-size:15px;line-height:1.6;color:#332a24"><strong style="color:#9b3018;font-size:17px">Important: please protect your valuables</strong><br>Please move fragile or valuable items from the areas around where we will be cleaning before our visit. If we are cleaning the stairs, please remove pictures from the walls where possible.<br><br>If something cannot be moved, please point it out when we arrive so we can take extra care. Items left in place may be at risk of accidental damage.</td></tr></table>
                   </td>
                 </tr>
               </table>
