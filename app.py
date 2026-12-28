@@ -5983,7 +5983,11 @@ def booking_confirmation_text(job):
         f"Service: {service}\n"
         f"Address: {address}\n\n"
         f"Notes: {notes}\n\n"
-        "Before I arrive, please make space close to the front door, clear small furniture where possible, and clear any pets from the working areas.\n\n"
+        "We're here to help you prepare for your clean:\n"
+        "1. Parking: Please leave space as close to the front door as possible.\n"
+        "2. Clear the area: Please move small items, toys, shoes and breakables.\n"
+        "3. Move furniture: Please move anything you would like cleaned underneath.\n"
+        "4. Pets: Please keep pets away from the working areas.\n\n"
         "Payment can be made by cash, card or bank transfer on the day.\n\n"
         "Thanks\nPaul\nThe Carpet Cleaning Company"
     )
@@ -6091,13 +6095,15 @@ def booking_confirmation_email_html(job):
               <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#ffffff;border:1px solid #d8e8df;border-radius:18px">
                 <tr>
                   <td style="padding:18px">
-              <h2 style="margin:0 0 10px;font-size:20px;color:#071524">Before I arrive</h2>
-              <ol style="margin:0;padding-left:20px;font-size:15px;line-height:1.8;color:#26384d">
-                <li><strong>Parking:</strong> please save space as close to the front door as possible.</li>
-                <li><strong>Clear the area:</strong> remove small items, toys, shoes and breakables.</li>
-                <li><strong>Small furniture:</strong> move anything you would like cleaned underneath.</li>
-                <li><strong>Pets:</strong> please keep pets away from the working areas.</li>
-              </ol>
+              <div style="font-size:11px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:#0d6b58">A LITTLE HELP BEFORE THE DAY</div>
+              <h2 style="margin:7px 0 8px;font-size:23px;line-height:1.25;color:#071524">We're here to help you prepare.</h2>
+              <p style="margin:0 0 15px;font-size:15px;line-height:1.55;color:#54677a">A few simple things will help everything run smoothly when I arrive.</p>
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border-collapse:collapse">
+                <tr><td width="42" valign="top" style="padding:10px 10px 12px 0;border-bottom:1px solid #e6eee9"><span style="display:block;width:30px;height:30px;line-height:30px;text-align:center;border-radius:50%;background:#e3f1e9;color:#0d6b58;font-size:13px;font-weight:bold">01</span></td><td style="padding:10px 0 12px;border-bottom:1px solid #e6eee9"><strong style="font-size:15px;color:#071524">Parking</strong><br><span style="font-size:14px;line-height:1.55;color:#465b70">Please leave space as close to the front door as possible.</span></td></tr>
+                <tr><td width="42" valign="top" style="padding:12px 10px 12px 0;border-bottom:1px solid #e6eee9"><span style="display:block;width:30px;height:30px;line-height:30px;text-align:center;border-radius:50%;background:#e3f1e9;color:#0d6b58;font-size:13px;font-weight:bold">02</span></td><td style="padding:12px 0;border-bottom:1px solid #e6eee9"><strong style="font-size:15px;color:#071524">Clear the area</strong><br><span style="font-size:14px;line-height:1.55;color:#465b70">Please move small items, toys, shoes and breakables.</span></td></tr>
+                <tr><td width="42" valign="top" style="padding:12px 10px 12px 0;border-bottom:1px solid #e6eee9"><span style="display:block;width:30px;height:30px;line-height:30px;text-align:center;border-radius:50%;background:#e3f1e9;color:#0d6b58;font-size:13px;font-weight:bold">03</span></td><td style="padding:12px 0;border-bottom:1px solid #e6eee9"><strong style="font-size:15px;color:#071524">Move furniture</strong><br><span style="font-size:14px;line-height:1.55;color:#465b70">Please move anything you would like cleaned underneath.</span></td></tr>
+                <tr><td width="42" valign="top" style="padding:12px 10px 0 0"><span style="display:block;width:30px;height:30px;line-height:30px;text-align:center;border-radius:50%;background:#e3f1e9;color:#0d6b58;font-size:13px;font-weight:bold">04</span></td><td style="padding:12px 0 0"><strong style="font-size:15px;color:#071524">Pets</strong><br><span style="font-size:14px;line-height:1.55;color:#465b70">Please keep pets away from the working areas.</span></td></tr>
+              </table>
                   </td>
                 </tr>
               </table>
