@@ -6083,20 +6083,22 @@ def booking_confirmation_email_html(job):
           {hero_html}
           <tr>
             <td style="padding:0 30px 14px">
-              <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#f7fbf8;border:1px solid #d8e8df;border-radius:18px">
                 <tr>
-                  <td width="50%" valign="top" style="padding:0 6px 0 0">
-                    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#f7fbf8;border:1px solid #d8e8df;border-radius:18px">
-                      <tr><td style="padding:18px"><div style="font-size:11px;font-weight:900;text-transform:uppercase;color:#0d6b58;letter-spacing:.04em">Your technician</div><table role="presentation" cellspacing="0" cellpadding="0" style="margin-top:10px"><tr><td style="padding-right:12px"><img src="{html_lib.escape(technician_url)}" alt="Paul Nicholas" width="76" height="116" style="display:block;width:76px;height:116px;border-radius:14px;border:2px solid #d8af55"></td><td valign="middle"><strong style="font-size:16px;color:#071524">Paul Nicholas</strong><br><span style="font-size:13px;line-height:1.45;color:#54677a">Owner operator<br>The Carpet Cleaning Company</span></td></tr></table><p style="margin:12px 0 0;font-size:14px;line-height:1.55;color:#54677a">I'll be carrying out your clean and will call ahead if traffic or access causes a delay.</p></td></tr>
-                    </table>
+                  <td valign="middle" style="padding:22px 12px 22px 22px;width:62%">
+                    <div style="font-size:11px;font-weight:bold;text-transform:uppercase;letter-spacing:.08em;color:#0d6b58">A personal hello</div>
+                    <h2 style="margin:8px 0 10px;font-size:24px;line-height:1.2;color:#071524">Hi, I’m Paul.</h2>
+                    <p style="margin:0 0 10px;font-size:15px;line-height:1.55;color:#385066">I’m the owner of {html_lib.escape(business)}, and I’ll be looking after your clean.</p>
+                    <p style="margin:0;font-size:14px;line-height:1.55;color:#54677a">Thank you for booking with us. Take a look at the simple steps below to help you get ready for my arrival. If you have any questions, just get in touch.</p>
                   </td>
-                  <td width="50%" valign="top" style="padding:0 0 0 6px">
-                    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#fff8e8;border:1px solid #e3c36f;border-radius:18px">
-                      <tr><td align="center" style="padding:18px"><span style="display:inline-block;width:56px;height:56px;border-radius:999px;background:#d8af55;color:#071524;font-size:16px;font-weight:900;line-height:56px;text-align:center">100%</span><strong style="display:block;font-size:16px;color:#071524;margin-top:9px">Satisfaction guaranteed</strong><p style="margin:8px 0 0;font-size:14px;line-height:1.55;color:#655536">Professional local service, clear communication and careful cleaning.</p></td></tr>
-                    </table>
-                  </td>
+                  <td valign="middle" align="center" style="padding:18px 18px 18px 0;width:38%"><img src="{html_lib.escape(technician_url)}" alt="Paul Nicholas, owner of The Carpet Cleaning Company" width="150" style="display:block;width:100%;max-width:150px;height:auto;border:0;border-radius:12px"></td>
                 </tr>
               </table>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:0 30px 14px">
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#fff8e8;border:1px solid #e3c36f;border-radius:14px"><tr><td style="padding:15px 18px;color:#655536;font-size:14px;line-height:1.5"><strong style="color:#071524;font-size:15px">100% satisfaction guaranteed</strong><br>Professional local service, clear communication and careful cleaning.</td></tr></table>
             </td>
           </tr>
           <tr>
