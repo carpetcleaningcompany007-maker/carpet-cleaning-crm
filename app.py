@@ -2538,7 +2538,7 @@ def enquiry_customer_email_html(data):
     """ if hero_url else ""
     return f"""<!doctype html>
 <html>
-<head><meta charset="utf-8"></head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><style>@media only screen and (max-width:480px) {{ .prep-column {{ max-width:100% !important; }} .prep-column img {{ max-width:100% !important; }} }}</style></head>
 <body style="margin:0;background:#eef4f8;font-family:Arial,Helvetica,sans-serif;color:#0b1f33">
   <div style="display:none;max-height:0;overflow:hidden;opacity:0;color:transparent">We have received your enquiry. Please send photos if you can so we can quote accurately.</div>
   <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#edf5f2;margin:0;padding:0">
@@ -5988,7 +5988,7 @@ def booking_confirmation_text(job):
         "2. Clear the area: Please move small items, valuables and breakables. If we are cleaning your stairs, please remove pictures from the walls where possible. If anything cannot be moved, please point it out when we arrive so we can take extra care.\n"
         "3. Move furniture: Please move any furniture you would like us to clean underneath. If you need help, please let us know beforehand.\n"
         "4. Vacuum: Please vacuum the areas to be cleaned before we arrive, if you can.\n"
-        "5. Pets: Please keep pets safely away from the areas being cleaned.\n"
+        "5. Let us know: Please tell us about pets, access or extra treatments you would like, and keep pets safely away from the cleaning areas.\n"
         "6. Relax: We'll take care of your clean. If you have any questions, just ask.\n\n"
         "Please help protect fragile and valuable items by moving them before our visit. Items left in place may be at risk of accidental damage; this does not affect your statutory rights.\n\n"
         "Payment can be made by cash, card or bank transfer on the day.\n\n"
@@ -6020,6 +6020,24 @@ def booking_confirmation_email_html(job):
           </td>
         </tr>
     """ if hero_url else ""
+    preparation_steps = [
+        ("Parking", "Please leave a space as close to your front door as possible."),
+        ("Clear the area", "Move small items, valuables and breakables so we can work freely."),
+        ("Move furniture", "Please move furniture you would like cleaned underneath. Need help? Let us know beforehand."),
+        ("Vacuuming", "A quick vacuum before we arrive is helpful, if you can."),
+        ("Let us know", "Tell us about pets, access or any extra treatments you would like. Please keep pets safely away from the cleaning areas."),
+        ("Relax", "We'll take care of your clean. If you have any questions, just ask."),
+    ]
+    preparation_cards = []
+    for number, (heading, copy) in enumerate(preparation_steps, 1):
+        image_url = public_static_or_live_url(f"site/preparation-{number}.jpg")
+        preparation_cards.append(f'''<div class="prep-column" style="display:inline-block;vertical-align:top;width:100%;max-width:170px;text-align:left">
+          <table role="presentation" width="100%" cellspacing="0" cellpadding="0"><tr><td style="padding:0 7px 22px">
+            <img src="{html_lib.escape(image_url)}" alt="" width="156" style="display:block;width:100%;max-width:156px;height:auto;border:0;border-radius:8px">
+            <p style="margin:12px 0 6px;font-size:15px;line-height:1.3;font-weight:bold;color:#071524"><span style="color:#0d6b58">{number:02}</span> &nbsp;{html_lib.escape(heading)}</p>
+            <p style="margin:0;font-size:13px;line-height:1.5;color:#42566c">{html_lib.escape(copy)}</p>
+          </td></tr></table></div>''')
+    preparation_html = "".join(preparation_cards)
     return f"""<!doctype html>
 <html>
 <head><meta charset="utf-8"></head>
@@ -6101,15 +6119,8 @@ def booking_confirmation_email_html(job):
               <div style="font-size:11px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:#0d6b58">A LITTLE HELP BEFORE THE DAY</div>
               <h2 style="margin:7px 0 8px;font-size:23px;line-height:1.25;color:#071524">We're here to help you prepare.</h2>
               <p style="margin:0 0 15px;font-size:15px;line-height:1.55;color:#54677a">Get ready for your appointment in six easy steps.</p>
-              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border-collapse:collapse">
-                <tr><td width="42" valign="top" style="padding:12px 10px 12px 0;border-bottom:1px solid #e6eee9"><span style="display:block;width:30px;height:30px;line-height:30px;text-align:center;border-radius:50%;background:#e3f1e9;color:#0d6b58;font-size:13px;font-weight:bold">01</span></td><td style="padding:12px 0;border-bottom:1px solid #e6eee9"><strong style="font-size:15px;color:#071524">Parking</strong><br><span style="font-size:14px;line-height:1.55;color:#465b70">Please leave a space as close to your front door as possible.</span></td></tr>
-                <tr><td width="42" valign="top" style="padding:12px 10px 12px 0;border-bottom:1px solid #e6eee9"><span style="display:block;width:30px;height:30px;line-height:30px;text-align:center;border-radius:50%;background:#e3f1e9;color:#0d6b58;font-size:13px;font-weight:bold">02</span></td><td style="padding:12px 0;border-bottom:1px solid #e6eee9"><strong style="font-size:15px;color:#071524">Clear the area</strong><br><span style="font-size:14px;line-height:1.55;color:#465b70">Please move small items, valuables and breakables. If we are cleaning your stairs, please remove pictures from the walls where possible. If anything cannot be moved, please point it out when we arrive so we can take extra care.</span></td></tr>
-                <tr><td width="42" valign="top" style="padding:12px 10px 12px 0;border-bottom:1px solid #e6eee9"><span style="display:block;width:30px;height:30px;line-height:30px;text-align:center;border-radius:50%;background:#e3f1e9;color:#0d6b58;font-size:13px;font-weight:bold">03</span></td><td style="padding:12px 0;border-bottom:1px solid #e6eee9"><strong style="font-size:15px;color:#071524">Move furniture</strong><br><span style="font-size:14px;line-height:1.55;color:#465b70">Please move any furniture you would like us to clean underneath. If you need help, please let us know beforehand.</span></td></tr>
-                <tr><td width="42" valign="top" style="padding:12px 10px 12px 0;border-bottom:1px solid #e6eee9"><span style="display:block;width:30px;height:30px;line-height:30px;text-align:center;border-radius:50%;background:#e3f1e9;color:#0d6b58;font-size:13px;font-weight:bold">04</span></td><td style="padding:12px 0;border-bottom:1px solid #e6eee9"><strong style="font-size:15px;color:#071524">Vacuum</strong><br><span style="font-size:14px;line-height:1.55;color:#465b70">Please vacuum the areas to be cleaned before we arrive, if you can.</span></td></tr>
-                <tr><td width="42" valign="top" style="padding:12px 10px 12px 0;border-bottom:1px solid #e6eee9"><span style="display:block;width:30px;height:30px;line-height:30px;text-align:center;border-radius:50%;background:#e3f1e9;color:#0d6b58;font-size:13px;font-weight:bold">05</span></td><td style="padding:12px 0;border-bottom:1px solid #e6eee9"><strong style="font-size:15px;color:#071524">Pets</strong><br><span style="font-size:14px;line-height:1.55;color:#465b70">Please keep pets safely away from the areas being cleaned.</span></td></tr>
-                <tr><td width="42" valign="top" style="padding:12px 10px 12px 0;"><span style="display:block;width:30px;height:30px;line-height:30px;text-align:center;border-radius:50%;background:#e3f1e9;color:#0d6b58;font-size:13px;font-weight:bold">06</span></td><td style="padding:12px 0;"><strong style="font-size:15px;color:#071524">Relax</strong><br><span style="font-size:14px;line-height:1.55;color:#465b70">We'll take care of your clean. If you have any questions, just ask.</span></td></tr>
-              </table>
-              <p style="margin:14px 0 0;font-size:13px;line-height:1.55;color:#54677a">Please help protect fragile and valuable items by moving them before our visit. Items left in place may be at risk of accidental damage; this does not affect your statutory rights.</p>
+              <div style="text-align:center;font-size:0">{preparation_html}</div>
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#fff8e8;border:1px solid #ecd6a2;border-radius:10px"><tr><td style="padding:15px;font-size:14px;line-height:1.55;color:#4f4736"><strong style="color:#071524">A little extra care for valuables</strong><br>Please move fragile or valuable items before our visit. If we are cleaning stairs, please remove pictures from the walls where possible. If something cannot be moved, please point it out when we arrive so we can take extra care. Items left in place may be at risk of accidental damage; this does not affect your statutory rights.</td></tr></table>
                   </td>
                 </tr>
               </table>
