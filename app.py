@@ -6140,7 +6140,7 @@ def booking_confirmation_email_html(job):
             <td style="padding:0 30px 14px">
               <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#f7f5ef;border:1px solid #e6decc;border-radius:18px"><tr>
                 <td width="38%" valign="middle" style="padding:14px"><img src="{html_lib.escape(protection_url)}" alt="Water droplets on protected upholstery" width="180" style="display:block;width:100%;max-width:180px;height:auto;border:0;border-radius:10px"></td>
-                <td valign="middle" style="padding:16px 16px 16px 4px"><div style="font-size:11px;font-weight:bold;letter-spacing:.08em;text-transform:uppercase;color:#0d6b58">Ask us about</div><strong style="display:block;margin:6px 0;font-size:19px;line-height:1.25;color:#071524">Carpet &amp; upholstery protection</strong><p style="margin:0;font-size:14px;line-height:1.55;color:#465b70">Interested in adding fabric protection to your clean? Ask us about suitable options for your carpets and upholstery.</p></td>
+                <td valign="middle" style="padding:16px 16px 16px 4px"><div style="font-size:11px;font-weight:bold;letter-spacing:.08em;text-transform:uppercase;color:#0d6b58">Ask us about</div><strong style="display:block;margin:6px 0;font-size:19px;line-height:1.25;color:#071524">Carpet &amp; upholstery protection</strong><p style="margin:0;font-size:14px;line-height:1.55;color:#465b70">Fabric protection can help guard your carpets and upholstery against everyday spills. Ask Paul how it works and whether it is suitable for your home.</p></td>
               </tr></table>
             </td>
           </tr>
